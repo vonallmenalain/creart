@@ -5,6 +5,7 @@ import { VERSION, PR, GEBAUT } from './version.js';
 
 const LINKS = [
     { ziel: 'teilen.html', icon: '🔗', text: 'Teilen' },
+    { ziel: 'archiv.html', icon: '🗂️', text: 'Excel-Archiv' },
     { ziel: 'admin.html', icon: '🕘', text: 'Änderungsprotokoll' }
 ];
 

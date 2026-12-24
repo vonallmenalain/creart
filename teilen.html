@@ -64,6 +64,15 @@
                 </div>
             </fieldset>
 
+            <fieldset class="teilen-gruppe" id="gruppeVersion" hidden>
+                <legend>Version aus dem Excel-Archiv</legend>
+                <div class="teilen-wahl">
+                    <label><input type="radio" name="version" value="abschluss"> Abschlussversion</label>
+                    <label><input type="radio" name="version" value="buchhaltung"> Normale Version</label>
+                </div>
+                <p class="small-note" id="versionHinweis" style="margin: 10px 0 0;"></p>
+            </fieldset>
+
             <fieldset class="teilen-gruppe" id="gruppeObjekte">
                 <legend>Objekte</legend>
                 <div class="teilen-wahl" id="wahlObjekte"></div>
@@ -73,9 +82,9 @@
                 <legend>Markierte Buchungen</legend>
                 <div class="teilen-wahl">
                     <span class="gruppenname">Mitzählen</span>
-                    <label><input type="checkbox" id="intern"> 🔸 Intern</label>
-                    <label><input type="checkbox" id="privat"> 🟩 Privat</label>
-                    <label><input type="checkbox" id="nachverfolgung"> 🔴 Nachverfolgung</label>
+                    <label id="wahlIntern"><input type="checkbox" id="intern"> <span>🔸 Intern</span></label>
+                    <label class="nicht-archiv"><input type="checkbox" id="privat"> 🟩 Privat</label>
+                    <label class="nicht-archiv"><input type="checkbox" id="nachverfolgung"> 🔴 Nachverfolgung</label>
                 </div>
                 <div class="teilen-wahl">
                     <span class="gruppenname">Anzeigen</span>

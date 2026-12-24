@@ -95,6 +95,16 @@
         /* Filterleiste: auf dem Desktop sind die Gruppen direkt Teil der Leiste */
         .filter-inhalt { display: contents; }
 
+        /* Archivjahre aus Excel: nur ansehen */
+        body:not(.archiv) .nur-archiv, body.archiv .nicht-archiv, body.archiv .journal-tabelle .j-aktion { display: none !important; }
+        body.archiv.abschluss #xFilterContainer { display: none; }
+        .archiv-leiste { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 18px; margin-bottom: 20px; padding: 12px 15px; background: var(--surface-info); border: 1px solid #d2e3fc; border-radius: var(--radius); }
+        .archiv-leiste button { border: none; background: none; font-family: inherit; cursor: pointer; }
+        .archiv-leiste button.active { background: var(--primary); }
+        .archiv-leiste label { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; font-size: var(--fs-sm); color: var(--secondary); }
+        .archiv-leiste select { width: auto; }
+        .archiv-leiste p { margin: 0; font-size: var(--fs-sm); color: var(--secondary); }
+
         @media (max-width: 768px) {
             .global-filter-bar { flex-direction: column; align-items: stretch; gap: 15px; padding: 12px; }
             .global-filter-bar.offen .filter-inhalt { display: flex; flex-direction: column; gap: 18px; }
@@ -146,8 +156,24 @@
         <button class="tab-btn" data-tab="kp" onclick="openTab('kp', event)"><span class="tab-icon" aria-hidden="true">📋</span><span class="tab-lang">Kontenplan</span><span class="tab-kurz">Konten</span></button>
     </nav>
 
+    <!-- Alte Jahre aus Excel: Version und X-Buchungen wählen -->
+    <div class="archiv-leiste nur-archiv">
+        <div class="app-nav" role="group" aria-label="Version">
+            <button type="button" class="app-nav-link" id="versionNormal" onclick="setzeAbschlussAnsicht(false)">Normale Version</button>
+            <button type="button" class="app-nav-link" id="versionAbschluss" onclick="setzeAbschlussAnsicht(true)">Abschlussversion</button>
+        </div>
+        <label id="xFilterContainer">X-Buchungen
+            <select id="filterX" onchange="wendeFilterAn()">
+                <option value="mit">mit X</option>
+                <option value="ohne">ohne X</option>
+                <option value="nur">nur X</option>
+            </select>
+        </label>
+        <p id="archivHinweis"></p>
+    </div>
+
     <div id="journal" class="tab-content active">
-        <div class="card" id="eingabeFormular" style="display: none;">
+        <div class="card nicht-archiv" id="eingabeFormular" style="display: none;">
             <h2 id="formTitel">Neue Buchung erfassen</h2>
             <div class="form-grid">
                 <div class="form-group col-2"><label>Datum</label><input type="date" id="datum"></div>
@@ -209,7 +235,7 @@
                     <div class="checkbox-container">
                         <div id="objektCheckboxes" class="checkbox-container"></div>
 
-                        <div id="filterJournalOptions" class="filter-optionen">
+                        <div id="filterJournalOptions" class="filter-optionen nicht-archiv">
                             <label class="filter-cb-label lbl-intern">
                                 <input type="checkbox" id="jFiltIntern" onchange="wendeFilterAn()"> Intern
                             </label>
@@ -221,7 +247,7 @@
                             </label>
                         </div>
 
-                        <div id="filterReportOptions" class="filter-optionen" style="display: none; flex-direction: column; gap: 8px;">
+                        <div id="filterReportOptions" class="filter-optionen nicht-archiv" style="display: none; flex-direction: column; gap: 8px;">
                             <!-- Überkategorie: gilt nur für Buchungen, die als Intern, Privat oder Nachverfolgung markiert sind -->
                             <div class="report-options-row report-options-typ" title="Gilt nur für Buchungen, die als Intern, Privat oder Nachverfolgung markiert sind">
                                 <label class="filter-cb-label">
@@ -265,7 +291,7 @@
                     </div>
                 </div>
                 
-                <div class="filter-group" title="Für den Jahresabschluss: blendet interne Buchungen in Journal, Erfolgsrechnung und Bilanz aus.">
+                <div class="filter-group nicht-archiv" title="Für den Jahresabschluss: blendet interne Buchungen in Journal, Erfolgsrechnung und Bilanz aus.">
                     <label>Ansicht:</label>
                     <label class="switch">
                         <input type="checkbox" id="abschlussAnsicht" onchange="setzeAbschlussAnsicht(this.checked)">
@@ -287,14 +313,14 @@
                 <table class="karten-tabelle journal-tabelle">
                     <thead>
                         <tr>
-                            <th class="sortable" onclick="sortiere('erstellt_am')">Erfasst am <span id="sort_erstellt_am" class="sort-icon"></span></th>
+                            <th class="sortable" onclick="sortiere('erstellt_am')"><span id="kopfErfasst">Erfasst am</span> <span id="sort_erstellt_am" class="sort-icon"></span></th>
                             <th class="sortable" onclick="sortiere('datum_eingabe')">Buchungsdatum <span id="sort_datum_eingabe" class="sort-icon"></span></th>
                             <th class="sortable" onclick="sortiere('objekt')">Objekt <span id="sort_objekt" class="sort-icon"></span></th>
                             <th class="sortable" onclick="sortiere('text')">Text / Bemerkung <span id="sort_text" class="sort-icon"></span></th>
                             <th class="sortable" onclick="sortiere('soll')">Soll <span id="sort_soll" class="sort-icon"></span></th>
                             <th class="sortable" onclick="sortiere('haben')">Haben <span id="sort_haben" class="sort-icon"></span></th>
                             <th class="sortable right" onclick="sortiere('betrag')">Betrag (CHF) <span id="sort_betrag" class="sort-icon"></span></th>
-                            <th class="center">Aktion</th>
+                            <th class="center j-aktion">Aktion</th>
                         </tr>
                     </thead>
                     <tbody id="journalBody"></tbody>
@@ -332,7 +358,7 @@
     <div id="bilanz" class="tab-content">
         <div id="filterPlaceholderBilanz"></div>
         <div class="card">
-            <h2 class="card-title" style="justify-content: space-between; margin-bottom: 18px;">Bilanz <button class="btn-small" onclick="openEBModal()">⚙️ Eröffnungsbilanz</button></h2>
+            <h2 class="card-title" style="justify-content: space-between; margin-bottom: 18px;">Bilanz <button class="btn-small nicht-archiv" onclick="openEBModal()">⚙️ Eröffnungsbilanz</button></h2>
             <div class="report-filter-hinweis" id="bilanzUnterobjektHinweis"></div>
             <div class="report-warnung" id="bilanzKontoWarnung"></div>
             <div class="report-grid">
@@ -394,6 +420,7 @@
         import { escapeHtml, formatCHF, formatDatumCH, todayLocal, parseRappen } from "./js/utils.js";
         import { objekte, unterobjekte, kontenplan, ERSTES_JAHR, initJahresAuswahl } from "./js/config.js";
         import { kontoMap, teileBuchungen, filtereMarkierte, berechneAbschluss } from "./js/abschluss.js";
+        import { ARCHIV, istArchivJahr, archivJahre, baueArchivJahr, beschreibeErsatz, ergaenzeArchivJahre } from "./js/archiv.js";
         import { toast, bestaetigen } from "./js/ui.js";
         import { registriereSeite, felderLesen, felderSetzen } from "./js/pwa.js";
         
@@ -419,6 +446,11 @@
         let aktuellesUnterobjekt = '';
         let istAbschlussAnsicht = false;
 
+        // Alte Jahre aus Excel (js/archiv.js). archiv ist nur gesetzt, solange ein Archivjahr gewählt ist.
+        let archivDokumente = null;
+        let archiv = null;
+        let offeneFelder = null;   // wiederhergestellte Filter, bis das Archiv geladen ist
+
         // Anzahl Journalzeilen, die auf einmal gezeichnet werden.
         const JOURNAL_SEITE = 250;
         let aktiverTab = 'journal';
@@ -432,18 +464,40 @@
         // werden nur Aenderungen geladen (js/sync.js). Ein Jahreswechsel braucht keine neue Abfrage.
         let unsubscribeBuchungen = null;
         let unsubscribeEB = null;
+        let unsubscribeArchiv = null;
         const SESSION_LAST_BUCHUNG_DATUM_KEY = 'creart_last_buchung_datum';
 
-        // Abschluss-Ansicht: blendet interne Buchungen in Journal, ER und Bilanz aus.
+        // Abschluss-Ansicht: blendet interne Buchungen in Journal, ER und Bilanz aus; alte Jahre zeigen die Abschlussversion.
         window.setzeAbschlussAnsicht = (aktiv) => {
             istAbschlussAnsicht = !!aktiv;
             document.getElementById('abschlussAnsicht').checked = istAbschlussAnsicht;
-            document.getElementById('rFiltIntern').checked = !istAbschlussAnsicht;
+            if (!archiv) document.getElementById('rFiltIntern').checked = !istAbschlussAnsicht;
+            ladeArchivJahr();
+            if (aktiverTab === 'kp') renderKontenplanOverview();
             wendeFilterAn();
         };
 
+        // Stellt die Seite auf das gewählte Jahr um: Archivjahre haben eigene Konten und Objekte und
+        // lassen sich nur ansehen, als normale Version oder als Abschlussversion.
+        function ladeArchivJahr() {
+            const year = document.getElementById('selectedYear').value;
+            const imArchiv = istArchivJahr(year);
+            document.body.classList.toggle('archiv', imArchiv);
+            document.body.classList.toggle('abschluss', imArchiv && istAbschlussAnsicht);
+            archiv = imArchiv ? baueArchivJahr(archivDokumente || [], year, istAbschlussAnsicht) : null;
+            document.getElementById('kopfErfasst').textContent = imArchiv ? 'Nr.' : 'Erfasst am';
+            [['versionNormal', !istAbschlussAnsicht], ['versionAbschluss', istAbschlussAnsicht]].forEach(([id, aktiv]) => {
+                document.getElementById(id).classList.toggle('active', aktiv);
+                document.getElementById(id).setAttribute('aria-pressed', aktiv);
+            });
+            document.getElementById('archivHinweis').textContent = archiv ? `Aus den alten Excel-Dateien, nur zum Ansehen. ${beschreibeErsatz(archiv)}`
+                : archivDokumente ? 'Für dieses Jahr sind keine Dateien importiert.' : 'Wird geladen…';
+            initFilterUI();
+        }
+        const aktuelleKonten = () => archiv?.konten || kontenplan;
+
         // Ansicht über das automatische Laden einer neuen Version hinweg behalten (js/pwa.js).
-        const ANSICHT_FELDER = ['globalFilterBar', 'datum', 'objekt', 'sollKonto', 'habenKonto'];
+        const ANSICHT_FELDER = ['globalFilterBar', 'filterX', 'datum', 'objekt', 'sollKonto', 'habenKonto'];
         function sichereAnsicht() {
             return {
                 jahr: document.getElementById('selectedYear').value,
@@ -454,10 +508,16 @@
         }
         function stelleAnsichtWiederHer(ansicht) {
             if (!ansicht) return;
+            // Das Archiv ist noch nicht geladen: Das Jahr trotzdem schon anbieten.
+            if (istArchivJahr(ansicht.jahr)) {
+                ergaenzeArchivJahre(document.getElementById('selectedYear'), [ansicht.jahr]);
+                offeneFelder = ansicht.felder;
+            }
             felderSetzen({ selectedYear: ansicht.jahr }, 'selectedYear');
             updateYearConstraints(document.getElementById('selectedYear').value);
-            felderSetzen(ansicht.felder, ...ANSICHT_FELDER);
             istAbschlussAnsicht = !!ansicht.abschluss;
+            ladeArchivJahr();
+            felderSetzen(ansicht.felder, ...ANSICHT_FELDER);
             aktuellesUnterobjekt = ansicht.unterobjekt || '';
             renderUnterobjektAuswahl();
             if (ansicht.sortierung) aktuelleSortierung = ansicht.sortierung;
@@ -467,8 +527,18 @@
 
         window.changeYear = () => {
             const year = document.getElementById('selectedYear').value;
+            const warArchiv = document.body.classList.contains('archiv');
             updateYearConstraints(year);
+            // Abschluss-Ansicht (App) und Abschlussversion (Excel) sind zweierlei: beim Wechsel nicht mitnehmen.
+            if (warArchiv !== istArchivJahr(year) && istAbschlussAnsicht) {
+                istAbschlussAnsicht = document.getElementById('abschlussAnsicht').checked = false;
+                document.getElementById('rFiltIntern').checked = true;
+            }
+            ladeArchivJahr();
+            // Archivbuchungen haben kein Erfassungsdatum, sondern die Nummer aus dem Excel.
+            if (warArchiv !== document.body.classList.contains('archiv')) aktuelleSortierung = { spalte: warArchiv ? 'erstellt_am' : 'datum_eingabe', richtung: 'desc' };
             journalLimit = JOURNAL_SEITE;
+            if (aktiverTab === 'kp') renderKontenplanOverview();
             updateView();
         };
 
@@ -604,26 +674,28 @@
             updateYearConstraints(year);
         }
 
+        // Baut die Filter für die Objekte und Konten des gewählten Jahres; was es weiterhin gibt, bleibt gewählt.
         function initFilterUI() {
             const cbContainer = document.getElementById('objektCheckboxes');
-            cbContainer.innerHTML = '';
-            objekte.forEach(obj => {
-                cbContainer.innerHTML += `<label class="filter-cb-label"><input type="checkbox" class="filter-cb" value="${obj}" checked onchange="wendeFilterAn()"> ${obj}</label>`;
-            });
+            const abgewaehlt = [...cbContainer.querySelectorAll('.filter-cb:not(:checked)')].map(cb => cb.value);
+            cbContainer.innerHTML = (archiv?.objekte || objekte).map(obj =>
+                `<label class="filter-cb-label"><input type="checkbox" class="filter-cb" value="${obj}"${abgewaehlt.includes(obj) ? '' : ' checked'} onchange="wendeFilterAn()"> ${obj}</label>`).join('');
+            const subAuswahl = [...document.querySelectorAll('.filter-subobj-cb:checked')].map(cb => cb.value);
             const subContainer = document.getElementById('unterobjektCheckboxes');
             subContainer.innerHTML = '';
             const objekteMitUnterobjekten = Object.keys(unterobjekte).filter(o => getUnterobjekteFuer(o).length > 0);
             objekteMitUnterobjekten.forEach(objekt => {
                 getUnterobjekteFuer(objekt).forEach(u => {
-                    subContainer.innerHTML += `<label class="filter-cb-label"><input type="checkbox" class="filter-subobj-cb" value="${u}" onchange="wendeFilterAn()"> ${u}</label>`;
+                    subContainer.innerHTML += `<label class="filter-cb-label"><input type="checkbox" class="filter-subobj-cb" value="${u}"${!archiv && subAuswahl.includes(u) ? ' checked' : ''} onchange="wendeFilterAn()"> ${u}</label>`;
                 });
             });
             document.getElementById('unterobjektFilterLabel').innerText = `Unterobjekt (${objekteMitUnterobjekten.join(', ')}):`;
-            document.getElementById('unterobjektFilterContainer').style.display = objekteMitUnterobjekten.length > 0 ? 'flex' : 'none';
+            document.getElementById('unterobjektFilterContainer').style.display = !document.body.classList.contains('archiv') && objekteMitUnterobjekten.length > 0 ? 'flex' : 'none';
 
             const filterKonto = document.getElementById('filterKonto');
-            filterKonto.innerHTML = '<option value="Alle">Alle Konten</option>';
-            kontenplan.forEach(k => filterKonto.innerHTML += `<option value="${k.id}">${k.id} - ${k.name}</option>`);
+            const konto = filterKonto.value;
+            filterKonto.innerHTML = '<option value="Alle">Alle Konten</option>' + aktuelleKonten().map(k => `<option value="${escapeHtml(k.id)}">${escapeHtml(kontoAnzeige(k.id))}</option>`).join('');
+            filterKonto.value = aktuelleKonten().some(k => k.id === konto) ? konto : 'Alle';
         }
 
         window.filterLoeschen = () => {
@@ -642,7 +714,7 @@
             document.getElementById('rFiltErtrag').checked = true;
             document.getElementById('rFiltAufwand').checked = true;
 
-            if (istAbschlussAnsicht) setzeAbschlussAnsicht(false);
+            if (istAbschlussAnsicht && !archiv) setzeAbschlussAnsicht(false);
 
             updateYearConstraints(year);
             wendeFilterAn();
@@ -656,6 +728,8 @@
         }
         function getSortValue(eintrag, feld) {
             if (feld === 'betrag') return Number(eintrag.betrag || 0);
+            if (archiv && feld === 'erstellt_am') return parseInt(eintrag.nr, 10) || 0;
+            if (archiv && ['soll', 'haben'].includes(feld)) return kontoAnzeige(eintrag[feld]).toLowerCase();
             if (feld === 'erstellt_am') {
                 if (eintrag.erstellt_am && typeof eintrag.erstellt_am.toMillis === 'function') return eintrag.erstellt_am.toMillis();
                 // Fallback für ältere Buchungen ohne Erfassungsdatum
@@ -677,6 +751,8 @@
                 el.textContent = '';
             }, typ === 'error' ? 9000 : 3000);
         }
+        // Konten im Archiv haben keine Nummer.
+        function kontoAnzeige(id) { return archiv ? archiv.konten.find(k => k.id === id)?.name || '' : `${id} - ${kontoMap.get(id)?.name || 'Unbekannt'}`; }
         function getKName(id) { return kontoMap.get(id)?.name || 'Unbekannt'; }
 
         function renderKontenplanOverview() {
@@ -689,8 +765,8 @@
                 div.className = "konten-kategorie";
                 div.innerHTML = `<h3>${kat}konten</h3>`;
                 const table = document.createElement('table');
-                kontenplan.filter(k => k.typ === kat).sort((a,b) => a.id - b.id).forEach(k => {
-                    table.innerHTML += `<tr><td style="width:60px; font-weight:bold;">${k.id}</td><td>${k.name}</td></tr>`;
+                aktuelleKonten().filter(k => k.typ === kat).sort((a,b) => archiv ? 0 : a.id - b.id).forEach(k => {
+                    table.innerHTML += archiv ? `<tr><td>${escapeHtml(k.name)}</td></tr>` : `<tr><td style="width:60px; font-weight:bold;">${k.id}</td><td>${k.name}</td></tr>`;
                 });
                 div.appendChild(table);
                 container.appendChild(div);
@@ -754,6 +830,7 @@
 
             if (unsubscribeBuchungen) unsubscribeBuchungen();
             if (unsubscribeEB) unsubscribeEB();
+            if (unsubscribeArchiv) unsubscribeArchiv();
 
             unsubscribeBuchungen = abonniere("buchungen", (dokumente, info) => {
                 if (info.nurStatus) return;
@@ -775,6 +852,20 @@
                 console.error(error);
                 toast('Eröffnungsbilanz konnte nicht vom Server geladen werden.', 'error', 6000);
             });
+            unsubscribeArchiv = abonniere(ARCHIV, (dokumente, info) => {
+                if (info.nurStatus) return;
+                archivDokumente = dokumente;
+                const auswahl = document.getElementById('selectedYear');
+                const jahr = auswahl.value;
+                ergaenzeArchivJahre(auswahl, archivJahre(dokumente));
+                if (auswahl.value !== jahr) { initJahresAuswahl(auswahl); ergaenzeArchivJahre(auswahl, archivJahre(dokumente)); changeYear(); }
+                else if (istArchivJahr(jahr)) {
+                    ladeArchivJahr();
+                    felderSetzen(offeneFelder, ...ANSICHT_FELDER);
+                    updateView();
+                }
+                offeneFelder = null;
+            }, (error) => console.error('Archiv:', error));
         }
 
         document.getElementById('btnBuchen').onclick = async () => {
@@ -944,10 +1035,10 @@
                 document.querySelectorAll('.filter-cb:not(:checked)').length > 0,
                 document.querySelectorAll('.filter-subobj-cb:checked').length > 0,
                 document.getElementById('filterDatumVon').value !== `${year}-01-01` || document.getElementById('filterDatumBis').value !== `${year}-12-31`,
-                istAbschlussAnsicht,
+                !archiv && istAbschlussAnsicht,
                 imJournal && document.getElementById('filterKonto').value !== 'Alle',
-                imJournal && ['jFiltIntern', 'jFiltPrivat', 'jFiltNach'].some(id => document.getElementById(id).checked),
-                !imJournal && ['rFiltIntern', 'rFiltPrivat', 'rFiltNach', 'rFiltErtrag', 'rFiltAufwand'].some(id => !document.getElementById(id).checked)
+                !archiv && imJournal && ['jFiltIntern', 'jFiltPrivat', 'jFiltNach'].some(id => document.getElementById(id).checked),
+                !archiv && !imJournal && ['rFiltIntern', 'rFiltPrivat', 'rFiltNach', 'rFiltErtrag', 'rFiltAufwand'].some(id => !document.getElementById(id).checked)
             ].filter(Boolean).length;
             document.getElementById('filterZaehler').textContent = abweichungen ? `(${abweichungen} aktiv)` : '';
         }
@@ -971,10 +1062,16 @@
             return datenBasis;
         }
 
+        // X-Buchungen der Archivjahre: mit, ohne oder nur. Die Schlussversion enthält keine.
+        function filtereX(zeilen) {
+            const wahl = istAbschlussAnsicht ? 'ohne' : document.getElementById('filterX').value;
+            return wahl === 'mit' ? zeilen : zeilen.filter(b => b.intern_only === (wahl === 'nur'));
+        }
+
         function updateView() {
             const year = document.getElementById('selectedYear').value;
             aktualisiereFilterZaehler();
-            let datenBasis = getJahresBasis(year);
+            let datenBasis = archiv ? filtereX(archiv.zeilen) : getJahresBasis(year);
 
             // 2. GLOBALE FILTER (Objekt & Datum)
             const ausgewaehlteObjekte = Array.from(document.querySelectorAll('.filter-cb:checked')).map(cb => cb.value);
@@ -998,6 +1095,12 @@
         }
 
         function berechneReports(datenBasis, ausgewaehlteObjekte, aktiveUnterobjekte) {
+            if (archiv) {
+                const nurX = !istAbschlussAnsicht && document.getElementById('filterX').value === 'nur';
+                zeigeUnterobjektHinweis([]);
+                berechneAbschluesse(datenBasis, nurX ? [] : ausgewaehlteObjekte);
+                return;
+            }
             const datenReports = filtereMarkierte(datenBasis, {
                 intern: !istAbschlussAnsicht && document.getElementById('rFiltIntern').checked,
                 privat: document.getElementById('rFiltPrivat').checked,
@@ -1017,7 +1120,9 @@
         function berechneJournal(datenBasis) {
             let datenJournal = [...datenBasis];
             
-            if (istAbschlussAnsicht) {
+            if (archiv) {
+                // Bereits durch filtereX() gefiltert.
+            } else if (istAbschlussAnsicht) {
                 datenJournal = datenJournal.filter(b => !b.intern_only);
             } else {
                 const jInt = document.getElementById('jFiltIntern').checked;
@@ -1094,7 +1199,20 @@
                 if (b.privat) icons.push('🟩');
                 let iconStr = icons.length > 0 ? ' ' + icons.join(' ') : '';
                 
-                const objektAnzeige = escapeHtml(b.objekt) + (b.unterobjekt ? ` <span class="subobjekt-tag">${escapeHtml(b.unterobjekt)}</span>` : '');
+                const objektAnzeige = (b.x ? 'X ' : '') + escapeHtml(b.objekt) + (b.unterobjekt ? ` <span class="subobjekt-tag">${escapeHtml(b.unterobjekt)}</span>` : '');
+
+                if (archiv) {
+                    return `<tr ${b.intern_only ? 'class="intern-row"' : ''}>
+                    <td class="j-erfasst" data-label="Nr.">${escapeHtml(b.nr)}</td>
+                    <td class="j-datum">${formatDatumCH(b.datum_eingabe)}</td>
+                    <td class="j-objekt">${objektAnzeige}</td>
+                    <td class="j-text">${escapeHtml(b.text)}${b.hinweis ? ` <i class="small-note">(${escapeHtml(b.hinweis)})</i>` : ''}</td>
+                    <td class="j-soll" data-label="Soll">${escapeHtml(kontoAnzeige(b.soll))}</td>
+                    <td class="j-haben" data-label="Haben">${escapeHtml(kontoAnzeige(b.haben))}</td>
+                    <td class="right chf j-betrag">${formatCHF(b.betrag)}</td>
+                    <td class="j-aktion"></td>
+                </tr>`;
+                }
 
                 let displayTxt = escapeHtml(b.text);
                 // Blende "(Teilbuchung)" aus, wenn die Abschluss Ansicht aktiv ist
@@ -1130,8 +1248,9 @@
 
         function berechneAbschluesse(daten, ebObjekte) {
             const year = document.getElementById('selectedYear').value;
-            const a = berechneAbschluss(daten, ebObjekte, (konto, objekt) => getEBBetrag(`${year}_${konto}_${objekt}`));
-            const zeilen = (konten) => konten.map(k => `<tr><td>${k.name}</td><td class="right chf">${formatCHF(k.betrag)}</td></tr>`).join('');
+            const startsaldo = archiv ? archiv.startsaldo : (konto, objekt) => getEBBetrag(`${year}_${konto}_${objekt}`);
+            const a = berechneAbschluss(daten, ebObjekte, startsaldo, aktuelleKonten());
+            const zeilen = (konten) => konten.map(k => `<tr><td>${escapeHtml(k.name)}</td><td class="right chf">${formatCHF(k.betrag)}</td></tr>`).join('');
             document.getElementById('erAufwandBody').innerHTML = zeilen(a.aufwand);
             document.getElementById('erErtragBody').innerHTML = zeilen(a.ertrag);
             document.getElementById('bilanzAktivenBody').innerHTML = zeilen(a.aktiven);

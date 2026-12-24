@@ -192,7 +192,7 @@
     const TECHNISCHE_SAMMLUNGEN = new Set(['zaehler', LOESCHMARKEN]);
     const BEREICHE = {
         buchungen: 'Journal', eroeffnungsbilanz: 'Eröffnungsbilanz', verkaeufe_events: 'Events',
-        kunden_adressen: 'Kunden', debitoren: 'Debitoren', ferienwohnung_buchungen: 'Ferienwohnung',
+        kunden_adressen: 'Kunden', debitoren: 'Debitoren', ferienwohnung_buchungen: 'Ferienwohnung', archiv: 'Excel-Archiv',
         [LOESCHMARKEN]: 'Löschungen'
     };
     const SEITENGROESSE_KEY = 'creart-log-seitengroesse';
@@ -491,7 +491,8 @@
                         <table class="data-table">`;
         
         // Sortiere Keys alphabetisch für bessere Übersicht, aber halte wichtige oben
-        let keys = Object.keys(dataObj).sort();
+        // (Der Inhalt einer Excel-Datei im Archiv ist zu gross für die Anzeige.)
+        let keys = Object.keys(dataObj).filter(key => key !== 'inhalt').sort();
         
         keys.forEach(key => {
             html += `<tr><td>${escapeHtml(key.replace('_', ' '))}</td><td>${escapeHtml(formatVal(key, dataObj[key]))}</td></tr>`;
@@ -516,14 +517,14 @@
             
             const colLabel = {
                 'buchungen': 'Journal', 'debitoren': 'Debitor', 'kunden_adressen': 'Kunde',
-                'ferienwohnung_buchungen': 'FW', 'verkaeufe_events': 'Event', 'eroeffnungsbilanz': 'EB'
+                'ferienwohnung_buchungen': 'FW', 'verkaeufe_events': 'Event', 'eroeffnungsbilanz': 'EB', 'archiv': 'Archiv'
             }[log.collection] || log.collection;
 
             const time = log.timestamp?.toDate().toLocaleString('de-CH') || '...';
             
             // Kurz-Info Text generieren
             const d = log.after_data || log.before_data || {};
-            let shortInfo = `<strong>${escapeHtml(d.text || d.nachname || d.event_name || d.name || d.accountId || 'Dokument')}</strong>`;
+            let shortInfo = `<strong>${escapeHtml(d.text || d.nachname || d.event_name || d.name || d.datei || d.accountId || 'Dokument')}</strong>`;
             if(d.betrag || d.betrag_rappen) shortInfo += ` (CHF ${((d.betrag || d.betrag_rappen)/100).toFixed(2)})`;
 
             // Haupt-Zeile erstellen

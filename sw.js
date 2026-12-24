@@ -11,11 +11,12 @@ const APP_CACHE = 'creart-app-dev';
 const LIB_CACHE = 'creart-lib-v1';
 const NETZ_TIMEOUT_MS = 3500;
 const APP_DATEIEN = [
-    './', 'index.html', 'eingabe.html', 'verwaltung.html', 'admin.html', 'teilen.html',
-    'css/styles.css', 'css/berichte.css', 'css/freigabe.css',
+    './', 'index.html', 'eingabe.html', 'verwaltung.html', 'admin.html', 'teilen.html', 'archiv.html',
+    'css/styles.css', 'css/berichte.css', 'css/freigabe.css', 'css/archiv.css',
     'js/firebase.js', 'js/firestore.js', 'js/utils.js', 'js/config.js', 'js/ui.js', 'js/daten.js', 'js/nummern.js', 'js/sync.js', 'js/pwa.js',
     'js/aktualisierung.js', 'js/version.js', 'js/zeitraum.js', 'js/profil.js',
     'js/abschluss.js', 'js/teilen.js', 'js/freigabe-daten.js', 'js/freigabe-ansicht.js',
+    'js/archiv.js', 'js/archiv-lesen.js', 'js/archiv-import.js', 'js/xlsx.js',
     'manifest.webmanifest',
     'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'
 ];

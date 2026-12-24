@@ -76,7 +76,7 @@ const ZEICHNEN = {
     },
 
     kontenplan: ({ kontenplan }) => `<div class="kontenplan-grid">${['Aktiv', 'Passiv', 'Ertrag', 'Aufwand'].map(typ =>
-        `<div class="konten-kategorie"><h3>${typ}konten</h3><table>${kontenplan.filter(k => k.typ === typ).map(k => `<tr><td style="width: 60px; font-weight: bold;">${escapeHtml(k.id)}</td>${zelle(k.name)}</tr>`).join('')}</table></div>`).join('')}</div>`,
+        `<div class="konten-kategorie"><h3>${typ}konten</h3><table>${kontenplan.filter(k => k.typ === typ).map(k => `<tr>${k.id ? `<td style="width: 60px; font-weight: bold;">${escapeHtml(k.id)}</td>` : ''}${zelle(k.name)}</tr>`).join('')}</table></div>`).join('')}</div>`,
 
     verkaeufe: ({ verkaeufe }) => {
         if (verkaeufe.length === 0) return leer('Keine Verkäufe in diesem Zeitraum.');
@@ -123,7 +123,7 @@ export function zeichneFreigabe(ziel, auszug) {
         <div class="f-kopf">
             <div><h1>${escapeHtml(auszug.titel)}</h1>
             <p>${formatDatumCH(auszug.von)} bis ${formatDatumCH(auszug.bis)}${auszug.objekte ? ` · ${escapeHtml(auszug.objekte.join(', '))}` : ''}</p>
-            <p class="small-note">Stand: ${stand}</p></div>
+            <p class="small-note">${auszug.quelle ? `Quelle: ${escapeHtml(auszug.quelle)} · ` : ''}Stand: ${stand}</p></div>
             <button type="button" class="btn btn-outline nicht-drucken f-drucken">🖨️ Drucken / PDF</button>
         </div>
         ${auszug.ausgeblendet ? `<div class="report-filter-hinweis" style="display: block;">${auszug.ausgeblendet === 1 ? 'Eine Buchung ist' : `${auszug.ausgeblendet} Buchungen sind`} in diesem Bericht nicht oder nur teilweise enthalten.</div>` : ''}

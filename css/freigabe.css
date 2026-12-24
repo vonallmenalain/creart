@@ -48,6 +48,7 @@
 .teilen-gruppe .form-grid { margin-bottom: 0; }
 .teilen-wahl { display: flex; flex-wrap: wrap; gap: 10px; }
 .teilen-wahl + .teilen-wahl { margin-top: 10px; }
+.teilen-wahl[hidden], .archiv .nicht-archiv { display: none; }
 .teilen-wahl label { display: inline-flex; align-items: center; gap: 8px; min-height: var(--control-h); margin: 0; padding: 0 14px; background: #fff; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
 .teilen-wahl label:has(input:checked) { background: var(--surface-info); border-color: #9db8e8; }
 .teilen-wahl label:has(input:disabled) { opacity: 0.5; cursor: default; }
