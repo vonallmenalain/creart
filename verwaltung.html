@@ -15,6 +15,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="CreArt">
     <script type="module" src="js/pwa.js"></script>
+    <script type="module" src="js/profil.js"></script>
     <style>
         /* Nur Regeln für die Verwaltung; Grundlagen in css/styles.css */
 
@@ -246,9 +247,8 @@
             <nav class="app-nav" aria-label="Bereiche">
                 <a href="eingabe.html" class="app-nav-link">Buchhaltung</a>
                 <a href="verwaltung.html" class="app-nav-link active" aria-current="page">Verwaltung</a>
-                <a href="admin.html" class="app-nav-link">Log</a>
             </nav>
-            <button type="button" class="btn btn-ghost danger" onclick="logout()">Abmelden</button>
+            <div class="profil" id="profil"></div>
         </div>
     </header>
 
@@ -725,7 +725,7 @@
     <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
     <script type="module">
-        import { auth, onAuthStateChanged, signOut } from "./js/firebase.js";
+        import { auth, onAuthStateChanged } from "./js/firebase.js";
         import { serverTimestamp } from "./js/firestore.js";
         import { abonniere } from "./js/sync.js";
         import { anlegen, aendern, loeschen, stapel } from "./js/daten.js";
@@ -817,7 +817,6 @@
             }
         });
 
-        window.logout = () => signOut(auth);
 
         // Kein automatisches Neuladen, solange etwas bearbeitet wird oder ein Formular offen vor einem steht.
         function inArbeit(sichtbar) {

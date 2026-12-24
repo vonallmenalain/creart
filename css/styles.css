@@ -82,6 +82,30 @@ a { color: var(--link); }
 .app-nav-link:hover { background: var(--surface-muted); color: var(--primary); }
 .app-nav-link.active { background: var(--primary); color: #fff; }
 
+/* Profilmenü oben rechts (js/profil.js) */
+.profil { position: relative; min-width: var(--control-h); min-height: var(--control-h); }
+.profil-knopf {
+    display: inline-flex; align-items: center; justify-content: center; width: var(--control-h); height: var(--control-h); padding: 0;
+    background: var(--card-bg); color: var(--primary); border: 1px solid var(--border); border-radius: 50%; cursor: pointer;
+}
+.profil-knopf:hover, .profil-knopf[aria-expanded="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
+.profil-menue {
+    position: absolute; right: 0; top: calc(100% + 8px); z-index: 950; width: max-content; min-width: 250px; max-width: min(340px, calc(100vw - 24px));
+    padding: 6px; background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop);
+}
+.profil-konto { padding: 10px 12px 12px; margin-bottom: 6px; border-bottom: 1px solid var(--line); }
+.profil-konto strong { display: block; color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+.profil-label { display: block; margin-bottom: 2px; color: var(--text-muted); font-size: var(--fs-xs); }
+.profil-eintrag {
+    display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--control-h); padding: 0 12px; border: none; border-radius: var(--radius);
+    background: none; color: var(--primary); font: inherit; font-size: var(--fs-sm); font-weight: 600; text-align: left; text-decoration: none; cursor: pointer;
+}
+.profil-eintrag:hover { background: var(--surface-muted); }
+.profil-eintrag[aria-current="page"] { background: var(--surface-info); }
+.profil-eintrag.danger { color: var(--danger); }
+.profil-eintrag.danger:hover { background: var(--danger-bg); }
+.profil-version { margin-top: 6px; padding: 10px 12px 6px; border-top: 1px solid var(--line); color: var(--text-muted); font-size: var(--fs-xs); }
+
 /* ---------- Tabs innerhalb einer Seite ---------- */
 .nav-tabs { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 20px; border-bottom: 2px solid #dde3ea; }
 .tab-btn {
@@ -228,7 +252,6 @@ th.center, td.center { text-align: center; }
     .app-header-actions { justify-content: space-between; flex-wrap: nowrap; }
     .app-nav { flex: 1; }
     .app-nav-link { flex: 1; justify-content: center; padding: 0 6px; }
-    .app-header-actions .btn-ghost { padding: 0 10px; }
 
     /* Seiten-Tabs als Leiste am unteren Rand (mit dem Daumen erreichbar) */
     .nav-tabs {

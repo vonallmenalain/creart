@@ -14,6 +14,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="CreArt">
     <script type="module" src="js/pwa.js"></script>
+    <script type="module" src="js/profil.js"></script>
     <style>
         /* Nur Regeln für die Buchhaltung; Grundlagen in css/styles.css */
 
@@ -157,9 +158,8 @@
             <nav class="app-nav" aria-label="Bereiche">
                 <a href="eingabe.html" class="app-nav-link active" aria-current="page">Buchhaltung</a>
                 <a href="verwaltung.html" class="app-nav-link">Verwaltung</a>
-                <a href="admin.html" class="app-nav-link">Log</a>
             </nav>
-            <button type="button" class="btn btn-ghost danger" onclick="logout()">Abmelden</button>
+            <div class="profil" id="profil"></div>
         </div>
     </header>
 
@@ -412,7 +412,7 @@
     </div>
 
     <script type="module">
-        import { auth, onAuthStateChanged, signOut } from "./js/firebase.js";
+        import { auth, onAuthStateChanged } from "./js/firebase.js";
         import { abonniere } from "./js/sync.js";
         import { anlegen, aendern, setzen, loeschen } from "./js/daten.js";
         import { escapeHtml, formatCHF, formatDatumCH, todayLocal, parseRappen } from "./js/utils.js";
@@ -433,7 +433,6 @@
             }
         });
 
-        window.logout = () => signOut(auth);
 
 
         let lokaleBuchungen = [];
