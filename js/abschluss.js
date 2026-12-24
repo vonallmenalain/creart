@@ -5,7 +5,8 @@ import { kontenplan } from './config.js';
 
 export const kontoMap = new Map(kontenplan.map(k => [k.id, k]));
 
-// Buchungen eines Jahres. Teilbeträge "Intern" und "Privat" werden zu eigenen Zeilen.
+// Buchungen eines Jahres. Teilbeträge "Intern" und "Privat" werden zu eigenen Zeilen. Eine Markierung
+// ohne Teilbetrag gilt für die ganze Buchung und bleibt deshalb auf jeder Zeile stehen.
 export function teileBuchungen(buchungen, jahr) {
     const zeilen = [];
     buchungen.forEach(b => {
@@ -15,9 +16,11 @@ export function teileBuchungen(buchungen, jahr) {
         const normal = b.betrag - intern - privat;
         const geteilt = (intern > 0 && intern < b.betrag) || (privat > 0 && privat < b.betrag) || (intern > 0 && privat > 0);
         if (!geteilt) { zeilen.push({ ...b }); return; }
-        if (normal > 0) zeilen.push({ ...b, betrag: normal, intern_only: false, privat: false, is_split_part: true });
-        if (intern > 0) zeilen.push({ ...b, betrag: intern, intern_only: true, privat: false, is_split_part: true });
-        if (privat > 0) zeilen.push({ ...b, betrag: privat, intern_only: false, privat: true, is_split_part: true });
+        const ganzIntern = !!b.intern_only && intern === 0;
+        const ganzPrivat = !!b.privat && privat === 0;
+        if (normal > 0) zeilen.push({ ...b, betrag: normal, intern_only: ganzIntern, privat: ganzPrivat, is_split_part: true });
+        if (intern > 0) zeilen.push({ ...b, betrag: intern, intern_only: true, privat: ganzPrivat, is_split_part: true });
+        if (privat > 0) zeilen.push({ ...b, betrag: privat, intern_only: ganzIntern, privat: true, is_split_part: true });
     });
     return zeilen;
 }

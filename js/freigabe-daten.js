@@ -35,8 +35,7 @@ export function erstelleAuszug(auswahl, daten, jetzt = new Date()) {
         auszug.objekte = [...auswahl.objekte];
         const alle = teileBuchungen(daten.buchungen, jahr)
             .filter(b => auswahl.objekte.includes(b.objekt) && inZeitraum(b.datum_eingabe, auswahl));
-        const ganzWeg = ganzAusgeblendete(daten.buchungen, alle, auswahl);
-        const zeilen = filtereMarkierte(alle, auswahl).filter(b => !ganzWeg.has(b.id));
+        const zeilen = filtereMarkierte(alle, auswahl);
         if (auswahl.hinweis) {
             const sichtbar = new Set(zeilen);
             auszug.ausgeblendet = new Set(alle.filter(b => !sichtbar.has(b)).map(b => b.id)).size;
@@ -104,14 +103,6 @@ export function erstelleAuszug(auswahl, daten, jetzt = new Date()) {
     return auszug;
 }
 
-// Ist eine Buchung ohne Betrag "Intern" (also ganz) und zugleich nur teilweise "Privat", trägt nach der
-// Aufteilung kein Teil mehr die Markierung Intern (und umgekehrt). Für Aussenstehende gilt dann die
-// strengere Lesart: Die ganze Buchung bleibt weg.
-function ganzAusgeblendete(buchungen, teile, auswahl) {
-    const verborgen = [['intern', 'intern_only'], ['privat', 'privat']].filter(([wahl]) => !auswahl[wahl]).map(([, feld]) => feld);
-    const mitMarke = new Set(teile.flatMap(t => verborgen.filter(feld => t[feld]).map(feld => `${feld}/${t.id}`)));
-    return new Set(buchungen.filter(b => verborgen.some(feld => b[feld] && !mitMarke.has(`${feld}/${b.id}`))).map(b => b.id));
-}
 // Eine teils private Buchung besteht intern aus mehreren Teilen. Ohne Markierungen gehören sie in eine
 // Zeile, sonst wäre die Aufteilung an doppelten Einträgen erkennbar.
 function fasseTeileZusammen(zeilen) {
