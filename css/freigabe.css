@@ -13,6 +13,14 @@
 .f-tabelle td { font-size: var(--fs-sm); vertical-align: top; }
 .f-tabelle .f-text { white-space: normal; min-width: 180px; }
 .f-tabelle .f-konto { white-space: normal; min-width: 120px; }
+.f-tabelle th:has(.f-sort) { padding: 0; }
+.f-sort { display: flex; align-items: center; gap: 6px; width: 100%; padding: 10px 12px; border: none; background: none; color: inherit; font: inherit; text-align: left; white-space: nowrap; cursor: pointer; }
+.f-sort:hover { background: #e9eef3; }
+.f-sort:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.f-sort::after { content: '↕'; font-size: 0.85em; opacity: 0.35; }
+.right > .f-sort { flex-direction: row-reverse; }
+[aria-sort="ascending"] > .f-sort::after { content: '▲'; opacity: 1; }
+[aria-sort="descending"] > .f-sort::after { content: '▼'; opacity: 1; }
 .f-tabelle tfoot td { border-top: 2px solid var(--primary); }
 .f-marke { display: inline-block; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--surface-info); font-size: var(--fs-xs); font-weight: 600; }
 .f-suche { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
@@ -81,6 +89,9 @@
     .f-bereich + .f-bereich { break-before: page; }
     .f-tabelle tr { break-inside: avoid; }
     .f-tabelle tr[hidden] { display: table-row; }
-    .f-tabelle td, .f-tabelle th { padding: 4px 6px; font-size: 9pt; }
+    .f-tabelle td { padding: 4px 6px; font-size: 9pt; }
+    .f-tabelle th { font-size: 9pt; }
+    .f-tabelle .f-sort { padding: 4px 6px; }
+    .f-tabelle .f-sort::after { display: none; }
     .table-container { overflow: visible; }
 }
