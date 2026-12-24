@@ -1,0 +1,18 @@
+/* Excel-Archiv: Import und Übersicht (archiv.html) */
+.archiv-ablage { display: flex; align-items: center; justify-content: center; min-height: 110px; margin: 16px 0 0; padding: 18px; text-align: center; border: 2px dashed #9db8e8; border-radius: var(--radius-lg); background: var(--surface-info); cursor: pointer; }
+.archiv-ablage.aktiv, .archiv-ablage:hover { border-color: var(--secondary); }
+.archiv-ablage:focus-within { outline: 2px solid var(--secondary); outline-offset: 2px; }
+.archiv-ablage input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.archiv-tabelle td { vertical-align: top; white-space: normal; }
+.archiv-tabelle td.right { white-space: nowrap; }
+#pruefListe td:last-child { min-width: 260px; }
+.archiv-tabelle select { width: auto; }
+.archiv-tabelle .datei { display: block; font-size: var(--fs-xs); color: var(--text-muted); overflow-wrap: anywhere; }
+.archiv-tabelle tr.aus td:not(:first-child) { opacity: 0.5; }
+.archiv-tabelle ul { margin: 6px 0 0; padding-left: 18px; font-size: var(--fs-sm); color: var(--text-muted); }
+.archiv-ok { color: var(--success); font-weight: 600; }
+.archiv-warnung { color: #b42318; font-weight: 600; }
+.archiv-aktionen { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+#uebersprungen { margin-top: 14px; }
+.archiv-jahr + .archiv-jahr { margin-top: 22px; }
+.archiv-jahr h3 { margin: 0 0 6px; }

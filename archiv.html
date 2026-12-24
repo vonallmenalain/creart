@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Excel-Archiv - CreArt Buchhaltung</title>
+    <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="css/archiv.css">
+    <link rel="manifest" href="manifest.webmanifest">
+    <meta name="theme-color" content="#2c3e50">
+    <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="CreArt">
+    <script type="module" src="js/pwa.js"></script>
+    <script type="module" src="js/profil.js"></script>
+    <script type="module" src="js/archiv-import.js"></script>
+</head>
+<body>
+
+    <header class="app-header">
+        <h1 class="app-title">Excel-Archiv</h1>
+        <div class="app-header-actions">
+            <nav class="app-nav" aria-label="Bereiche">
+                <a href="eingabe.html" class="app-nav-link">Buchhaltung</a>
+                <a href="verwaltung.html" class="app-nav-link">Verwaltung</a>
+            </nav>
+            <div class="profil" id="profil"></div>
+        </div>
+    </header>
+
+    <div class="card">
+        <h2>Alte Jahre importieren</h2>
+        <p class="muted">Die App liest die alten Excel-Buchhaltungen, rechnet jede nach und vergleicht sie mit den Zahlen im Excel. Gespeichert wird erst, wenn du es bestätigst. Danach findest du die Jahre in der Buchhaltung oben in der Jahresauswahl, nur zum Ansehen.</p>
+        <label class="archiv-ablage" id="ablage">
+            <input type="file" id="dateien" accept=".xlsx,.zip" multiple>
+            <span><strong>ZIP oder Excel-Dateien wählen</strong><br><span class="small-note">oder hierher ziehen</span></span>
+        </label>
+        <p id="fortschritt" class="muted" role="status" hidden></p>
+    </div>
+
+    <div class="card" id="pruefKarte" hidden>
+        <h2>Prüfen und speichern</h2>
+        <p class="muted" id="pruefText"></p>
+        <div class="table-container"><table class="archiv-tabelle">
+            <thead><tr><th></th><th>Jahr</th><th>Version</th><th>Objekt</th><th class="right">Buchungen</th><th class="right">Gewinn (CHF)</th><th>Vergleich mit Excel</th></tr></thead>
+            <tbody id="pruefListe"></tbody>
+        </table></div>
+        <details id="uebersprungen" hidden><summary></summary><ul class="small-note"></ul></details>
+        <div class="archiv-aktionen">
+            <button type="button" class="btn btn-outline" id="btnVerwerfen">Verwerfen</button>
+            <button type="button" class="btn btn-primary" id="btnSpeichern">Speichern</button>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>Im Archiv</h2>
+        <div id="bestand"><p class="muted">Lade Archiv…</p></div>
+    </div>
+</body>
+</html>

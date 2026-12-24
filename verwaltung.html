@@ -734,6 +734,7 @@
         import { produkte, unterobjekte, initJahresAuswahl } from "./js/config.js";
         import { registriereSeite, felderLesen, felderSetzen } from "./js/pwa.js";
         import { toast, bestaetigen } from "./js/ui.js";
+        import { ladeXlsx } from "./js/xlsx.js";
 
 
         const fwObjekte = unterobjekte["Ferienwohnung"] || [];
@@ -861,22 +862,6 @@
                 // Nur zuruecksetzen, wenn die Aktion den Text nicht selbst neu gesetzt hat.
                 if (btn.innerText === 'Speichert…') btn.innerText = text;
             }
-        }
-
-        // Die Excel-Bibliothek ist gross und wird nur fuer Exporte gebraucht.
-        let xlsxLaden = null;
-        function ladeXlsx() {
-            if (window.XLSX) return Promise.resolve(window.XLSX);
-            if (!xlsxLaden) {
-                xlsxLaden = new Promise((resolve, reject) => {
-                    const script = document.createElement('script');
-                    script.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
-                    script.onload = () => resolve(window.XLSX);
-                    script.onerror = () => { xlsxLaden = null; reject(new Error('Excel-Bibliothek konnte nicht geladen werden.')); };
-                    document.head.appendChild(script);
-                });
-            }
-            return xlsxLaden;
         }
 
         function formatErfassung(t) {

@@ -10,6 +10,7 @@ import { toast, bestaetigen } from './ui.js';
 import { registriereSeite } from './pwa.js';
 import { BEREICHE, erstelleAuszug, beschreibeAuswahl } from './freigabe-daten.js';
 import { zeichneFreigabe } from './freigabe-ansicht.js';
+import { ARCHIV, istArchivJahr, archivJahre, baueArchivJahr, beschreibeQuelle, ergaenzeArchivJahre } from './archiv.js';
 
 const $ = (id) => document.getElementById(id);
 const DATEN_WARTEZEIT_MS = 20000;
@@ -66,6 +67,7 @@ function hole(name) {
             const zeitlimit = setTimeout(() => fehler(new Error('Die Daten konnten nicht vollständig geladen werden. Bitte Verbindung prüfen.')), DATEN_WARTEZEIT_MS);
             abonniere(name, (dokumente, info) => {
                 eintrag.dokumente = dokumente;
+                if (name === ARCHIV && !info.nurStatus) ergaenzeArchivJahre($('jahr'), archivJahre(dokumente));
                 if (info.serverAktuell) { clearTimeout(zeitlimit); fertig(); }
             }, (e) => { clearTimeout(zeitlimit); console.error(e); fehler(new Error('Die Daten konnten nicht geladen werden.')); });
         });
@@ -75,7 +77,7 @@ function hole(name) {
     return sammlungen.get(name);
 }
 async function holeAuszug(auswahl) {
-    const namen = ['buchungen', 'eroeffnungsbilanz', ...BEREICHE.filter(b => b.sammlung && auswahl.bereiche.includes(b.id)).map(b => b.sammlung)];
+    const namen = istArchivJahr(auswahl.von.slice(0, 4)) ? [ARCHIV] : ['buchungen', 'eroeffnungsbilanz', ...BEREICHE.filter(b => b.sammlung && auswahl.bereiche.includes(b.id)).map(b => b.sammlung)];
     const geladen = namen.map(hole);
     await Promise.all(geladen.map(s => s.bereit));
     return erstelleAuszug(auswahl, Object.fromEntries(namen.map((name, i) => [name, geladen[i].dokumente])));
@@ -83,13 +85,19 @@ async function holeAuszug(auswahl) {
 
 // ---------- Formular ----------
 
+const kaestchen = (name, wert, text) => `<label><input type="checkbox" name="${name}" value="${escapeHtml(wert)}"> ${escapeHtml(text)}</label>`;
+const zeichneObjekte = (liste) => { $('wahlObjekte').innerHTML = liste.map(o => kaestchen('objekt', o, o)).join(''); };
+
 function baueFormular() {
-    const kaestchen = (name, wert, text) => `<label><input type="checkbox" name="${name}" value="${escapeHtml(wert)}"> ${escapeHtml(text)}</label>`;
     $('wahlBereiche').innerHTML = ['Buchhaltung', 'Verwaltung'].map(gruppe =>
-        `<div class="teilen-wahl"><span class="gruppenname">${gruppe}</span>${BEREICHE.filter(b => b.gruppe === gruppe).map(b => kaestchen('bereich', b.id, b.name)).join('')}</div>`).join('');
-    $('wahlObjekte').innerHTML = objekte.map(o => kaestchen('objekt', o, o)).join('');
+        `<div class="teilen-wahl${gruppe === 'Verwaltung' ? ' nicht-archiv' : ''}"><span class="gruppenname">${gruppe}</span>${BEREICHE.filter(b => b.gruppe === gruppe).map(b => kaestchen('bereich', b.id, b.name)).join('')}</div>`).join('');
+    zeichneObjekte(objekte);
     initJahresAuswahl($('jahr'));
 }
+
+const archivGewaehlt = () => istArchivJahr($('jahr').value);
+const gewaehlteVersion = () => document.querySelector('#freigabeForm input[name="version"]:checked')?.value;
+const archivStand = (abschluss) => baueArchivJahr(sammlungen.get(ARCHIV)?.dokumente || [], $('jahr').value, abschluss);
 
 const gewaehlt = (name) => [...document.querySelectorAll(`#freigabeForm input[name="${name}"]:checked`)].map(i => i.value);
 const setzeGewaehlt = (name, werte) => document.querySelectorAll(`#freigabeForm input[name="${name}"]`).forEach(i => { i.checked = werte.includes(i.value); });
@@ -98,7 +106,33 @@ function setzeJahr(jahr) {
     ['von', 'bis'].forEach(id => { $(id).min = `${jahr}-01-01`; $(id).max = `${jahr}-12-31`; });
     $('von').value = `${jahr}-01-01`;
     $('bis').value = `${jahr}-12-31`;
-    if (!titelVonHand) $('titel').value = `Abschluss ${jahr}`;
+    stelleAufArchiv();
+    setzeTitel();
+}
+function setzeTitel() {
+    if (!titelVonHand) $('titel').value = `${archivGewaehlt() && gewaehlteVersion() === 'buchhaltung' ? 'Buchhaltung' : 'Abschluss'} ${$('jahr').value}`;
+}
+
+// Archivjahre aus Excel haben eigene Objekte, zwei Versionen und X-Buchungen statt Intern und Privat.
+function stelleAufArchiv() {
+    const archiv = archivGewaehlt();
+    const war = $('freigabeForm').classList.contains('archiv');
+    $('freigabeForm').classList.toggle('archiv', archiv);
+    $('gruppeVersion').hidden = !archiv;
+    $('wahlIntern').querySelector('span').textContent = archiv ? 'X-Buchungen' : '🔸 Intern';
+    const stand = archiv && archivStand(true);
+    const abgewaehlt = [...document.querySelectorAll('#freigabeForm input[name="objekt"]:not(:checked)')].map(i => i.value);
+    const liste = stand ? stand.objekte : objekte;
+    zeichneObjekte(liste);
+    setzeGewaehlt('objekt', liste.filter(o => !abgewaehlt.includes(o)));
+    if (archiv) {
+        const nurBuchhaltung = !stand || stand.ersatz.length === stand.objekte.length;
+        setzeGewaehlt('version', [nurBuchhaltung ? 'buchhaltung' : 'abschluss']);
+        // Im Archiv gibt es keine Daten der Verwaltung.
+        setzeGewaehlt('bereich', gewaehlt('bereich').filter(id => BEREICHE.find(b => b.id === id).gruppe === 'Buchhaltung'));
+    }
+    // Der Hinweis auf fehlende Buchungen ist im Archiv vorgewählt: Dort steht sonst nirgends, dass X fehlt.
+    if (archiv !== war && !bearbeitet) { $('hinweis').checked = archiv; $('intern').checked = false; }
 }
 
 // Zeigt nur Einstellungen, die zu den gewählten Bereichen passen.
@@ -106,7 +140,13 @@ function aktualisiereFormular() {
     const bereiche = gewaehlt('bereich');
     const zahlen = bereiche.some(id => ['er', 'bilanz', 'journal'].includes(id));
     $('gruppeObjekte').hidden = !zahlen;
+    const abschluss = archivGewaehlt() && gewaehlteVersion() === 'abschluss';
     $('gruppeMarkiert').hidden = !zahlen;
+    $('wahlIntern').parentElement.hidden = abschluss;   // Die Schlussversion ist fertig: nichts abzuwählen.
+    if (archivGewaehlt()) {
+        const stand = archivStand(abschluss);
+        $('versionHinweis').textContent = stand ? beschreibeQuelle(stand) : 'Wird geladen…';
+    }
     $('markierungen').disabled = !bereiche.includes('journal');
     $('gruppeNamen').hidden = !BEREICHE.some(b => b.mitNamen && bereiche.includes(b.id));
 }
@@ -123,12 +163,17 @@ function oeffneFormular(freigabe = null) {
     $('tage').options[0].hidden = !freigabe;
     $('tage').options[0].textContent = freigabe ? `Unverändert (bis ${datumText(freigabe.gueltigBis)})` : '';
     $('tage').value = freigabe ? '0' : '30';
-    if (freigabe) $('jahr').value = a.von.slice(0, 4);
+    if (freigabe) {
+        const jahr = a.von.slice(0, 4);
+        if (![...$('jahr').options].some(o => o.value === jahr)) ergaenzeArchivJahre($('jahr'), [jahr]);
+        $('jahr').value = jahr;
+    }
     setzeJahr($('jahr').value);
     if (freigabe) { $('titel').value = freigabe.titel; $('von').value = a.von; $('bis').value = a.bis; }
     setzeGewaehlt('bereich', a?.bereiche || ['er', 'bilanz', 'journal']);
-    setzeGewaehlt('objekt', a?.objekte || objekte);
-    const standard = { intern: false, privat: true, nachverfolgung: true, markierungen: false, hinweis: false, namen: false };
+    setzeGewaehlt('objekt', a?.objekte || [...document.querySelectorAll('#freigabeForm input[name="objekt"]')].map(i => i.value));
+    if (a) setzeGewaehlt('version', [a.abschluss ? 'abschluss' : 'buchhaltung']);
+    const standard = { intern: false, privat: true, nachverfolgung: true, markierungen: false, hinweis: archivGewaehlt(), namen: false };
     SCHALTER.forEach(k => { $(k).checked = a ? a[k] : standard[k]; });
     $('btnFreigeben').textContent = freigabe ? 'Änderungen speichern' : 'Freigeben & Mail senden';
     aktualisiereFormular();
@@ -146,6 +191,7 @@ function schliesseFormular() {
 function leseAuswahl() {
     const auswahl = { titel: $('titel').value.trim(), von: $('von').value, bis: $('bis').value, objekte: gewaehlt('objekt'), bereiche: gewaehlt('bereich') };
     SCHALTER.forEach(k => { auswahl[k] = $(k).checked; });
+    auswahl.abschluss = archivGewaehlt() && gewaehlteVersion() === 'abschluss';
     if (!auswahl.titel) throw new Error('Bitte einen Titel eingeben.');
     if (auswahl.bereiche.length === 0) throw new Error('Bitte mindestens einen Bereich auswählen.');
     if (!$('gruppeObjekte').hidden && auswahl.objekte.length === 0) throw new Error('Bitte mindestens ein Objekt auswählen.');
@@ -229,7 +275,10 @@ const AKTIONEN = {
         merke((await ruf('aendern', { id: f.id, titel: f.titel, tage: 0, auswahl: f.auswahl, auszug })).freigabe);
         toast('Der Bericht zeigt jetzt die aktuellen Zahlen.', 'success');
     },
-    async anpassen(f) { oeffneFormular(f); },
+    async anpassen(f) {
+        if (istArchivJahr(f.auswahl.von.slice(0, 4))) await hole(ARCHIV).bereit;
+        oeffneFormular(f);
+    },
     async link(f) {
         await navigator.clipboard.writeText(f.link).catch(() => { throw new Error(`Kopieren nicht möglich. Link: ${f.link}`); });
         toast(`Link kopiert. Er funktioniert nur für ${f.email}.`, 'success');
@@ -273,6 +322,7 @@ function start() {
     $('btnNeu').onclick = () => oeffneFormular();
     $('btnAbbrechen').onclick = schliesseFormular;
     $('jahr').onchange = () => setzeJahr($('jahr').value);
+    document.querySelectorAll('#freigabeForm input[name="version"]').forEach(i => { i.onchange = setzeTitel; });
     $('titel').oninput = () => { titelVonHand = $('titel').value.trim() !== ''; };
     $('freigabeForm').addEventListener('change', aktualisiereFormular);
     $('freigabeForm').addEventListener('submit', (e) => { e.preventDefault(); mitKnopf($('btnFreigeben'), sendeFormular); });
@@ -288,6 +338,7 @@ function start() {
     });
     hole('buchungen');
     hole('eroeffnungsbilanz');
+    hole(ARCHIV);
     ladeListe();
 }
 

@@ -3,6 +3,7 @@
 // gewählte Bereiche verlassen das Gerät nie, sie werden nicht erst in der Ansicht versteckt.
 import { kontenplan } from './config.js';
 import { kontoMap, teileBuchungen, filtereMarkierte, berechneAbschluss } from './abschluss.js';
+import { baueArchivJahr, istArchivJahr } from './archiv.js';
 
 // Bereiche in der Reihenfolge der Ansicht. sammlung: zusätzlich nötige Daten.
 export const BEREICHE = [
@@ -21,21 +22,26 @@ const text = (wert) => String(wert ?? '').trim();
 const inZeitraum = (datum, { von, bis }) => !!datum && datum >= von && datum <= bis;
 
 // auswahl: { titel, von, bis, objekte: [], bereiche: [], intern, privat, nachverfolgung,
-//            markierungen, namen, hinweis }
-// daten:   { buchungen, eroeffnungsbilanz, verkaeufe_events, debitoren, ferienwohnung_buchungen }
+//            markierungen, namen, hinweis, abschluss }
+//          In Archivjahren (js/archiv.js) steht intern für die X-Buchungen und abschluss für die Schlussversion.
+// daten:   { buchungen, eroeffnungsbilanz, verkaeufe_events, debitoren, ferienwohnung_buchungen, archiv }
 export function erstelleAuszug(auswahl, daten, jetzt = new Date()) {
     const jahr = auswahl.von.slice(0, 4);
     if (auswahl.bis.slice(0, 4) !== jahr) throw new Error('Der Zeitraum muss innerhalb eines Jahres liegen.');
     const bereiche = BEREICHE.map(b => b.id).filter(id => auswahl.bereiche.includes(id));
+    const archiv = istArchivJahr(jahr) ? baueArchivJahr(daten.archiv, jahr, auswahl.abschluss) : null;
+    if (istArchivJahr(jahr) && !archiv) throw new Error(`Für ${jahr} sind keine Excel-Dateien im Archiv.`);
+    const konten = archiv ? archiv.konten : kontenplan;
     const auszug = {
         titel: text(auswahl.titel), von: auswahl.von, bis: auswahl.bis, stand: jetzt.toISOString(), bereiche
     };
 
     if (bereiche.some(id => BUCHHALTUNG.includes(id))) {
         auszug.objekte = [...auswahl.objekte];
-        const alle = teileBuchungen(daten.buchungen, jahr)
+        if (archiv) auszug.quelle = `Excel-${archiv.abschluss ? 'Abschluss' : 'Buchhaltung'} ${jahr}`;
+        const alle = (archiv ? archiv.zeilen : teileBuchungen(daten.buchungen, jahr))
             .filter(b => auswahl.objekte.includes(b.objekt) && inZeitraum(b.datum_eingabe, auswahl));
-        const zeilen = filtereMarkierte(alle, auswahl);
+        const zeilen = filtereMarkierte(alle, archiv ? { intern: !archiv.abschluss && auswahl.intern } : auswahl, konten);
         if (auswahl.hinweis) {
             const sichtbar = new Set(zeilen);
             auszug.ausgeblendet = new Set(alle.filter(b => !sichtbar.has(b)).map(b => b.id)).size;
@@ -45,7 +51,7 @@ export function erstelleAuszug(auswahl, daten, jetzt = new Date()) {
             const eintrag = daten.eroeffnungsbilanz.find(e => e.id === `${jahr}_${konto}_${objekt}`);
             return Number.isFinite(eintrag?.betrag) ? eintrag.betrag : 0;
         };
-        const { probleme, ...a } = berechneAbschluss(zeilen, auswahl.objekte, startsaldo);
+        const { probleme, ...a } = berechneAbschluss(zeilen, auswahl.objekte, archiv ? archiv.startsaldo : startsaldo, konten);
         if (bereiche.includes('er')) {
             auszug.er = { ertrag: a.ertrag, aufwand: a.aufwand, totalErtrag: a.totalErtrag, totalAufwand: a.totalAufwand, gewinn: a.gewinn };
         }
@@ -59,13 +65,13 @@ export function erstelleAuszug(auswahl, daten, jetzt = new Date()) {
             auszug.journal = (auswahl.markierungen ? zeilen : fasseTeileZusammen(zeilen))
                 .sort((x, y) => x.datum_eingabe.localeCompare(y.datum_eingabe))
                 .map(b => ({
-                    datum: b.datum_eingabe, objekt: text(b.objekt), unterobjekt: text(b.unterobjekt), text: text(b.text),
-                    soll: kontoText(b.soll), haben: kontoText(b.haben), betrag: zahl(b.betrag),
+                    datum: b.datum_eingabe, objekt: text(b.objekt), unterobjekt: text(b.unterobjekt), text: `${text(b.text)}${b.hinweis ? ` (${b.hinweis})` : ''}`,
+                    soll: kontoText(b.soll, archiv), haben: kontoText(b.haben, archiv), betrag: zahl(b.betrag),
                     ...(auswahl.markierungen ? { marken: markenVon(b) } : {})
                 }));
         }
     }
-    if (bereiche.includes('kontenplan')) auszug.kontenplan = kontenplan.map(({ id, name, typ }) => ({ id, name, typ }));
+    if (bereiche.includes('kontenplan')) auszug.kontenplan = konten.map(({ id, name, typ }) => ({ id: archiv ? '' : id, name, typ }));
 
     if (bereiche.includes('verkaeufe')) {
         auszug.verkaeufe = daten.verkaeufe_events
@@ -113,18 +119,23 @@ function fasseTeileZusammen(zeilen) {
     });
     return [...jeBuchung.values()];
 }
-function kontoText(id) {
+function kontoText(id, archiv) {
+    if (archiv) return archiv.konten.find(k => k.id === id)?.name || '';   // Konten im Archiv haben keine Nummer
     const konto = kontoMap.get(id);
     return konto ? `${id} ${konto.name}` : text(id);
 }
 function markenVon(b) {
-    return [b.intern_only && 'Intern', b.privat && 'Privat', b.nachverfolgung && 'Nachverfolgung'].filter(Boolean);
+    return [b.x && 'X', b.intern_only && !b.x && 'Intern', b.privat && 'Privat', b.nachverfolgung && 'Nachverfolgung'].filter(Boolean);
 }
 
 // Kurze Beschreibung für Liste und Bestätigung, z.B. "Erfolgsrechnung, Bilanz · ohne Intern".
 export function beschreibeAuswahl(auswahl) {
     const namen = BEREICHE.filter(b => auswahl.bereiche.includes(b.id)).map(b => b.name).join(', ');
     if (!auswahl.bereiche.some(id => BUCHHALTUNG.includes(id))) return namen;
+    const jahr = auswahl.von?.slice(0, 4);
+    if (istArchivJahr(jahr)) {
+        return `${namen} · ${auswahl.objekte.join(', ')} · Excel-${auswahl.abschluss ? 'Abschluss' : `Buchhaltung ${auswahl.intern ? 'mit' : 'ohne'} X`} ${jahr}`;
+    }
     const ohne = [['intern', 'Intern'], ['privat', 'Privat'], ['nachverfolgung', 'Nachverfolgung']].filter(([k]) => !auswahl[k]).map(([, n]) => n);
     return `${namen} · ${auswahl.objekte.join(', ')}${ohne.length ? ` · ohne ${ohne.join(', ')}` : ''}`;
 }

@@ -9,6 +9,8 @@
 
 /* Erfolgsrechnung / Bilanz */
 .report-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: stretch; }
+/* Lange Kontonamen umbrechen, damit die Beträge auf dem Handy nicht hinausragen. */
+.report-grid td:first-child { white-space: normal; }
 .report-column { display: flex; flex-direction: column; height: 100%; }
 .report-data-table { margin-bottom: auto; }
 .report-data-table td, .report-total-table td { border-bottom: 1px solid var(--line); }

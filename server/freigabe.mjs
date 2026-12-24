@@ -49,7 +49,7 @@ function pruefeAuswahl(roh) {
     if (bereiche.length === 0) throw new Fehler(400, 'Bitte mindestens einen Bereich auswählen.');
     if (!datum.test(roh.von) || !datum.test(roh.bis) || roh.von > roh.bis) throw new Fehler(400, 'Der Zeitraum ist ungültig.');
     const auswahl = { von: roh.von, bis: roh.bis, bereiche, objekte: (roh.objekte || []).map(o => einzeilig(o, 60)).slice(0, 20) };
-    ['intern', 'privat', 'nachverfolgung', 'markierungen', 'namen', 'hinweis'].forEach(k => { auswahl[k] = roh[k] === true; });
+    ['intern', 'privat', 'nachverfolgung', 'markierungen', 'namen', 'hinweis', 'abschluss'].forEach(k => { auswahl[k] = roh[k] === true; });
     return auswahl;
 }
 
