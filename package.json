@@ -1,0 +1,16 @@
+{
+  "name": "creart",
+  "private": true,
+  "type": "module",
+  "description": "CreArt Buchhaltung: Build und Netlify Functions. Die App selbst läuft ohne Build-Werkzeuge im Browser.",
+  "scripts": {
+    "build": "node scripts/bauen.mjs",
+    "test": "node --test \"tests/*.test.mjs\""
+  },
+  "engines": { "node": ">=22" },
+  "dependencies": {
+    "@netlify/blobs": "11.1.15",
+    "jose": "6.3.1",
+    "nodemailer": "11.1.0"
+  }
+}

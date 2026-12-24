@@ -1,0 +1,30 @@
+/* Erfolgsrechnung, Bilanz und Kontenplan – für die Buchhaltung und für geteilte Berichte */
+
+/* Hinweise und Kontrollen */
+.report-filter-hinweis { display: none; margin-bottom: 20px; padding: 12px 15px; background: var(--surface-info); border: 1px solid #d2e3fc; border-radius: var(--radius); color: var(--secondary); font-size: var(--fs-sm); line-height: 1.5; }
+.report-warnung { display: none; margin-bottom: 20px; padding: 12px 15px; background: var(--danger-bg); border: 1px solid var(--danger-border); border-radius: var(--radius); color: #b42318; font-size: var(--fs-sm); line-height: 1.5; }
+.bilanz-kontrolle { margin-top: 15px; padding: 10px 12px; border-radius: var(--radius); font-size: var(--fs-sm); display: flex; justify-content: space-between; gap: 10px; }
+.bilanz-kontrolle.ok { background: var(--success-bg); color: var(--success); border: 1px solid var(--privat-border); }
+.bilanz-kontrolle.fehler { background: var(--danger-bg); color: #b42318; border: 1px solid var(--danger-border); font-weight: 600; }
+
+/* Erfolgsrechnung / Bilanz */
+.report-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: stretch; }
+.report-column { display: flex; flex-direction: column; height: 100%; }
+.report-data-table { margin-bottom: auto; }
+.report-data-table td, .report-total-table td { border-bottom: 1px solid var(--line); }
+.report-total-table { border-top: 2px solid var(--primary); margin-top: 15px; }
+.total-row { background: #f1f5f9; font-weight: 600; }
+.profit-row { color: var(--accent); font-style: italic; }
+.ergebnis-box { margin-top: 30px; background: var(--surface-muted); }
+.ergebnis-box h3 { margin-bottom: 6px; }
+.ergebnis-wert { font-size: 1.5rem; font-weight: 700; }
+
+/* Kontenplan */
+.kontenplan-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; }
+.konten-kategorie { margin-bottom: 25px; }
+.konten-kategorie h3 { border-bottom: 2px solid var(--primary); padding-bottom: 5px; color: var(--primary); }
+
+@media (max-width: 768px) {
+    .report-grid { grid-template-columns: 1fr; gap: 30px; }
+    .kontenplan-grid { grid-template-columns: 1fr; gap: 15px; }
+}

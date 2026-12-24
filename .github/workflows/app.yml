@@ -16,7 +16,10 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
       - name: Tests
-        run: node --test "tests/*.test.mjs"
+        run: npm test
       - name: Build wie auf Netlify
-        run: node scripts/bauen.mjs
+        run: npm run build

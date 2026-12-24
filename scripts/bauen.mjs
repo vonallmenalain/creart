@@ -6,7 +6,7 @@ import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 
 const wurzel = new URL('../', import.meta.url);
 const ziel = new URL('dist/', wurzel);
-const APP = ['index.html', 'eingabe.html', 'verwaltung.html', 'admin.html', 'css', 'js', 'icons', 'manifest.webmanifest', 'sw.js'];
+const APP = ['index.html', 'eingabe.html', 'verwaltung.html', 'admin.html', 'teilen.html', 'freigabe.html', 'css', 'js', 'icons', 'manifest.webmanifest', 'sw.js'];
 
 const kennung = (process.env.COMMIT_REF || `lokal-${Date.now()}`).slice(0, 20);
 if (!/^[\w-]+$/.test(kennung)) throw new Error(`Ungültige Kennung: ${kennung}`);
