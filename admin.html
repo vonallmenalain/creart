@@ -14,6 +14,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="CreArt">
     <script type="module" src="js/pwa.js"></script>
+    <script type="module" src="js/profil.js"></script>
     <style>
         /* Nur Regeln für das Änderungsprotokoll; Grundlagen in css/styles.css */
         .admin-controls { display: flex; flex-direction: column; gap: 15px; }
@@ -102,9 +103,8 @@
             <nav class="app-nav" aria-label="Bereiche">
                 <a href="eingabe.html" class="app-nav-link">Buchhaltung</a>
                 <a href="verwaltung.html" class="app-nav-link">Verwaltung</a>
-                <a href="admin.html" class="app-nav-link active" aria-current="page">Log</a>
             </nav>
-            <button type="button" class="btn btn-ghost danger" onclick="logout()">Abmelden</button>
+            <div class="profil" id="profil"></div>
         </div>
     </header>
 
@@ -178,7 +178,7 @@
     </div>
 
 <script type="module">
-    import { auth, onAuthStateChanged, signOut } from "./js/firebase.js";
+    import { auth, onAuthStateChanged } from "./js/firebase.js";
     import { escapeHtml } from "./js/utils.js";
     import { toast, bestaetigen } from "./js/ui.js";
     import { db, collection, query, orderBy, limit, startAfter, endBefore, onSnapshot, doc, getDoc, getDocs, getCountFromServer, where, Timestamp } from "./js/firestore.js";
@@ -212,7 +212,6 @@
     const offeneZeilen = new Set();
     const logsNachId = new Map();
 
-    window.logout = () => signOut(auth);
 
     onAuthStateChanged(auth, (user) => {
         if (!user) window.location.href = "index.html";

@@ -14,7 +14,7 @@ const APP_DATEIEN = [
     './', 'index.html', 'eingabe.html', 'verwaltung.html', 'admin.html',
     'css/styles.css',
     'js/firebase.js', 'js/firestore.js', 'js/utils.js', 'js/config.js', 'js/ui.js', 'js/daten.js', 'js/nummern.js', 'js/sync.js', 'js/pwa.js',
-    'js/aktualisierung.js', 'js/version.js', 'js/zeitraum.js',
+    'js/aktualisierung.js', 'js/version.js', 'js/zeitraum.js', 'js/profil.js',
     'manifest.webmanifest',
     'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'
 ];
