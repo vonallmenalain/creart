@@ -15,9 +15,20 @@ function meldeAusstehend() {
     document.dispatchEvent(new CustomEvent('creart:ausstehend', { detail: ausstehend }));
 }
 
+// Meldet einen laufenden Speichervorgang, damit die App währenddessen nicht neu lädt (js/pwa.js).
+export async function alsVorgang(versprechen) {
+    const melde = (n) => document.dispatchEvent(new CustomEvent('creart:speichert', { detail: n }));
+    melde(1);
+    try { return await versprechen; } finally { melde(-1); }
+}
+
 // Liefert 'ok' (vom Server bestätigt) oder 'lokal' (offline gespeichert, wird übertragen).
 // Fehler, die innerhalb der Wartezeit auftreten, werden an den Aufrufer weitergegeben.
-async function mitWartezeit(vorgang) {
+function mitWartezeit(vorgang) {
+    return alsVorgang(warteAufServer(vorgang));
+}
+
+async function warteAufServer(vorgang) {
     const zeitlimit = new Promise(resolve => setTimeout(() => resolve('lokal'), WARTEZEIT_MS));
     const ergebnis = await Promise.race([vorgang.then(() => 'ok'), zeitlimit]);
     if (ergebnis === 'lokal') {

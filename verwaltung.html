@@ -253,11 +253,11 @@
     </header>
 
     <nav class="nav-tabs">
-        <button class="tab-btn active" onclick="openTab('verkaeufe', event)"><span class="tab-icon" aria-hidden="true">🛍️</span><span class="tab-lang">Verkäufe & Events</span><span class="tab-kurz">Verkäufe</span></button>
-        <button class="tab-btn" onclick="openTab('adressen', event)"><span class="tab-icon" aria-hidden="true">👥</span><span class="tab-lang">Adressliste (Kunden)</span><span class="tab-kurz">Kunden</span></button>
-        <button class="tab-btn" onclick="openTab('debitoren', event)"><span class="tab-icon" aria-hidden="true">🧾</span><span class="tab-lang">Debitoren (Offene Rechnungen)</span><span class="tab-kurz">Debitoren</span></button>
-        <button class="tab-btn" onclick="openTab('ferienwohnung', event)"><span class="tab-icon" aria-hidden="true">🏠</span><span class="tab-lang">Ferienwohnung</span><span class="tab-kurz">FeWo</span></button>
-        <button class="tab-btn" onclick="openTab('photographic', event)"><span class="tab-icon" aria-hidden="true">📷</span><span class="tab-lang">Photographic</span><span class="tab-kurz">Photo</span></button>
+        <button class="tab-btn active" data-tab="verkaeufe" onclick="openTab('verkaeufe', event)"><span class="tab-icon" aria-hidden="true">🛍️</span><span class="tab-lang">Verkäufe & Events</span><span class="tab-kurz">Verkäufe</span></button>
+        <button class="tab-btn" data-tab="adressen" onclick="openTab('adressen', event)"><span class="tab-icon" aria-hidden="true">👥</span><span class="tab-lang">Adressliste (Kunden)</span><span class="tab-kurz">Kunden</span></button>
+        <button class="tab-btn" data-tab="debitoren" onclick="openTab('debitoren', event)"><span class="tab-icon" aria-hidden="true">🧾</span><span class="tab-lang">Debitoren (Offene Rechnungen)</span><span class="tab-kurz">Debitoren</span></button>
+        <button class="tab-btn" data-tab="ferienwohnung" onclick="openTab('ferienwohnung', event)"><span class="tab-icon" aria-hidden="true">🏠</span><span class="tab-lang">Ferienwohnung</span><span class="tab-kurz">FeWo</span></button>
+        <button class="tab-btn" data-tab="photographic" onclick="openTab('photographic', event)"><span class="tab-icon" aria-hidden="true">📷</span><span class="tab-lang">Photographic</span><span class="tab-kurz">Photo</span></button>
     </nav>
 
     <div id="verkaeufe" class="tab-content active">
@@ -732,6 +732,7 @@
         import { KUNDEN, debitorenFuer, anlegenMitNummer, nummerNachtragen } from "./js/nummern.js";
         import { escapeHtml, formatCHF, formatDatumCH, todayLocal, textVergleich, verzoegert, parseRappen } from "./js/utils.js";
         import { produkte, unterobjekte, initJahresAuswahl } from "./js/config.js";
+        import { registriereSeite, felderLesen, felderSetzen } from "./js/pwa.js";
         import { toast, bestaetigen } from "./js/ui.js";
 
 
@@ -810,12 +811,40 @@
                 if (initialisiert) return;
                 initialisiert = true;
                 init();
+                stelleAnsichtWiederHer(registriereSeite({ inArbeit, sichern: sichereAnsicht }));
             } else {
                 window.location.href = "index.html";
             }
         });
 
         window.logout = () => signOut(auth);
+
+        // Kein automatisches Neuladen, solange etwas bearbeitet wird oder ein Formular offen vor einem steht.
+        function inArbeit(sichtbar) {
+            if (bearbeitungsEventId || bearbeitungsAdresseId || bearbeitungsDebitorId || bearbeitungsFwId) return true;
+            return sichtbar && document.querySelector('.tab-content.active .collapsible-card:not(.is-collapsed)') !== null;
+        }
+
+        // Ansicht über das automatische Laden einer neuen Version hinweg behalten (js/pwa.js).
+        const ANSICHT_FELDER = ['adressSuche', 'debitorSuche', 'debitorStatusFilter', 'fwFilterObjekt', 'fwSortierung', 'fwFilterVon', 'fwFilterBis'];
+        function sichereAnsicht() {
+            return {
+                jahr: document.getElementById('selectedYear').value,
+                tab: aktiverTab, felder: felderLesen(...ANSICHT_FELDER),
+                adressSortierung, debitorSortierung,
+                matrix: { ...matrixFilterState, ausgewaehlteMaerkte: [...matrixFilterState.ausgewaehlteMaerkte] }
+            };
+        }
+        function stelleAnsichtWiederHer(ansicht) {
+            if (!ansicht) return;
+            felderSetzen({ selectedYear: ansicht.jahr }, 'selectedYear');
+            window.changeYear();
+            felderSetzen(ansicht.felder, ...ANSICHT_FELDER);
+            adressSortierung = ansicht.adressSortierung;
+            debitorSortierung = ansicht.debitorSortierung;
+            matrixFilterState = { ...ansicht.matrix, ausgewaehlteMaerkte: new Set(ansicht.matrix.ausgewaehlteMaerkte) };
+            document.querySelector(`.tab-btn[data-tab="${ansicht.tab}"]`)?.click();
+        }
 
         initJahresAuswahl(document.getElementById('selectedYear'));
 
