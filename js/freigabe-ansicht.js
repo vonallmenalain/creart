@@ -3,14 +3,46 @@
 import { BEREICHE } from './freigabe-daten.js';
 import { escapeHtml, formatCHF, formatDatumCH, verzoegert } from './utils.js';
 
-const chf = (rappen) => `<td class="right chf">${formatCHF(rappen)}</td>`;
+// data-wert: Rohwert zum Sortieren, wo der angezeigte Text anders aussieht.
+const chf = (rappen) => `<td class="right chf" data-wert="${rappen}">${formatCHF(rappen)}</td>`;
+const anzahl = (wert) => `<td class="right" data-wert="${wert}">${wert}</td>`;
+const datum = (tag) => (tag ? `<td data-wert="${escapeHtml(tag)}">${formatDatumCH(tag)}</td>` : '<td></td>');
 const zelle = (wert, klasse = '') => `<td${klasse ? ` class="${klasse}"` : ''}>${escapeHtml(wert)}</td>`;
 const leer = (text) => `<p class="muted">${text}</p>`;
 const summe = (liste, feld) => liste.reduce((s, e) => s + e[feld], 0);
 
 function tabelle(koepfe, zeilen, fuss = '') {
-    return `<div class="table-container"><table class="f-tabelle"><thead><tr>${koepfe.map(([name, klasse]) => `<th${klasse ? ` class="${klasse}"` : ''}>${name}</th>`).join('')}</tr></thead>
+    return `<div class="table-container"><table class="f-tabelle"><thead><tr>${koepfe.map(([name, klasse]) => `<th${klasse ? ` class="${klasse}"` : ''}><button type="button" class="f-sort">${name}</button></th>`).join('')}</tr></thead>
         <tbody>${zeilen.join('')}</tbody>${fuss ? `<tfoot><tr class="total-row">${fuss}</tr></tfoot>` : ''}</table></div>`;
+}
+// zeilen: [{ werte: [Zahl oder Text je Spalte], ... }] in der ursprünglichen Reihenfolge. Gleiche Werte
+// behalten diese Reihenfolge (z.B. nach Datum), leere stehen immer am Schluss.
+const vergleichText = new Intl.Collator('de-CH', { numeric: true, sensitivity: 'base' }).compare;
+export function sortiere(zeilen, spalteNr, absteigend = false) {
+    return [...zeilen].sort((x, y) => {
+        const a = x.werte[spalteNr], b = y.werte[spalteNr];
+        if (a === '' || b === '') return (a === '') - (b === '');
+        const reihenfolge = typeof a === 'number' && typeof b === 'number' ? a - b : vergleichText(a, b);
+        return absteigend ? -reihenfolge : reihenfolge;
+    });
+}
+// Klick auf einen Spaltentitel sortiert aufsteigend, ein weiterer Klick absteigend.
+function macheSortierbar(table) {
+    const koepfe = [...table.tHead.rows[0].cells];
+    const zeilen = [...table.tBodies[0].rows].map(tr => ({
+        tr,
+        werte: [...tr.cells].map((td, i) => {
+            const wert = td.dataset.wert ?? td.textContent.trim();
+            return koepfe[i].classList.contains('right') ? Number(wert) : wert;
+        })
+    }));
+    const markiere = (nr, richtung) => koepfe.forEach((th, i) => { if (i === nr) th.setAttribute('aria-sort', richtung); else th.removeAttribute('aria-sort'); });
+    if (sortiere(zeilen, 0).every((z, i) => z === zeilen[i])) markiere(0, 'ascending');   // ist schon so sortiert
+    koepfe.forEach((th, nr) => th.querySelector('.f-sort').addEventListener('click', () => {
+        const absteigend = th.getAttribute('aria-sort') === 'ascending';
+        table.tBodies[0].append(...sortiere(zeilen, nr, absteigend).map(z => z.tr));
+        markiere(nr, absteigend ? 'descending' : 'ascending');
+    }));
 }
 function spalte(titel, konten, zusatz, totalText, total) {
     return `<div class="report-column"><h3>${titel}</h3>
@@ -38,7 +70,7 @@ const ZEICHNEN = {
         const marken = journal.some(b => b.marken?.length);
         return `<div class="f-suche nicht-drucken"><input type="search" placeholder="Im Journal suchen (Text, Konto, Betrag)" aria-label="Im Journal suchen"><span class="small-note"></span></div>
             ${tabelle([['Datum'], ['Objekt'], ['Text'], ['Soll'], ['Haben'], ['Betrag (CHF)', 'right']], journal.map(b =>
-                `<tr><td>${formatDatumCH(b.datum)}</td>${zelle(b.unterobjekt ? `${b.objekt} · ${b.unterobjekt}` : b.objekt)}
+                `<tr>${datum(b.datum)}${zelle(b.unterobjekt ? `${b.objekt} · ${b.unterobjekt}` : b.objekt)}
                 <td class="f-text">${escapeHtml(b.text)}${marken ? (b.marken || []).map(m => ` <span class="f-marke">${escapeHtml(m)}</span>`).join('') : ''}</td>
                 ${zelle(b.soll, 'f-konto')}${zelle(b.haben, 'f-konto')}${chf(b.betrag)}</tr>`))}`;
     },
@@ -55,11 +87,11 @@ const ZEICHNEN = {
         }));
         const total = `<td>Total</td>`;
         return `${tabelle([['Datum'], ['Anlass'], ['Ort'], ['Anzahl', 'right'], ['Betrag (CHF)', 'right']],
-            verkaeufe.map(v => `<tr><td>${formatDatumCH(v.datum)}</td>${zelle(v.name, 'f-text')}${zelle(v.ort)}<td class="right">${v.anzahl}</td>${chf(v.betrag)}</tr>`),
+            verkaeufe.map(v => `<tr>${datum(v.datum)}${zelle(v.name, 'f-text')}${zelle(v.ort)}${anzahl(v.anzahl)}${chf(v.betrag)}</tr>`),
             `${total}<td></td><td></td><td class="right">${summe(verkaeufe, 'anzahl')}</td>${chf(summe(verkaeufe, 'betrag'))}`)}
             <h3 class="f-zwischentitel">Nach Produkt</h3>
             ${tabelle([['Produkt'], ['Anzahl', 'right'], ['Betrag (CHF)', 'right']],
-                [...produkte].map(([name, p]) => `<tr>${zelle(name)}<td class="right">${p.anzahl}</td>${chf(p.betrag)}</tr>`),
+                [...produkte].map(([name, p]) => `<tr>${zelle(name)}${anzahl(p.anzahl)}${chf(p.betrag)}</tr>`),
                 `${total}<td class="right">${summe(verkaeufe, 'anzahl')}</td>${chf(summe(verkaeufe, 'betrag'))}`)}`;
     },
 
@@ -69,8 +101,8 @@ const ZEICHNEN = {
         const offen = debitoren.filter(d => d.bezahlt === 'Nein');
         return `<p class="f-kennzahl">Offen: <strong>CHF ${formatCHF(summe(offen, 'betrag'))}</strong> (${offen.length} von ${debitoren.length} Rechnungen)</p>
             ${tabelle([['Nummer'], ['Rechnungsdatum'], ...(namen ? [['Name'], ['Ort']] : []), ['Bezahlt'], ['Bezahlt am'], ['Mahnung'], ['Betrag (CHF)', 'right']],
-                debitoren.map(d => `<tr>${zelle(d.nummer)}<td>${formatDatumCH(d.datum)}</td>${namen ? zelle(d.name) + zelle(d.ort) : ''}${bezahltChip(d.bezahlt)}
-                    <td>${d.bezahltAm ? formatDatumCH(d.bezahltAm) : ''}</td><td>${d.mahnstufe > 0 ? `${d.mahnstufe}. Mahnung` : ''}</td>${chf(d.betrag)}</tr>`),
+                debitoren.map(d => `<tr>${zelle(d.nummer)}${datum(d.datum)}${namen ? zelle(d.name) + zelle(d.ort) : ''}${bezahltChip(d.bezahlt)}
+                    ${datum(d.bezahltAm)}<td>${d.mahnstufe > 0 ? `${d.mahnstufe}. Mahnung` : ''}</td>${chf(d.betrag)}</tr>`),
                 `<td colspan="${namen ? 7 : 5}">Total</td>${chf(summe(debitoren, 'betrag'))}`)}`;
     },
 
@@ -78,7 +110,7 @@ const ZEICHNEN = {
         if (fw.length === 0) return leer('Keine Aufenthalte in diesem Zeitraum.');
         const namen = 'name' in fw[0];
         return tabelle([['Von'], ['Bis'], ['Objekt'], ...(namen ? [['Gast']] : []), ['Bezahlt'], ['Reinigung', 'right'], ['Kurtaxe', 'right'], ['Preis (CHF)', 'right'], ['Netto (CHF)', 'right']],
-            fw.map(f => `<tr><td>${formatDatumCH(f.von)}</td><td>${f.bis ? formatDatumCH(f.bis) : ''}</td>${zelle(f.objekt)}${namen ? zelle(f.name) : ''}${bezahltChip(f.bezahlt)}
+            fw.map(f => `<tr>${datum(f.von)}${datum(f.bis)}${zelle(f.objekt)}${namen ? zelle(f.name) : ''}${bezahltChip(f.bezahlt)}
                 ${chf(f.reinigung)}${chf(f.kurtaxe)}${chf(f.preis)}${chf(f.netto)}</tr>`),
             `<td colspan="${namen ? 5 : 4}">Total</td>${chf(summe(fw, 'reinigung'))}${chf(summe(fw, 'kurtaxe'))}${chf(summe(fw, 'preis'))}${chf(summe(fw, 'netto'))}`);
     }
@@ -104,6 +136,8 @@ export function zeichneFreigabe(ziel, auszug) {
         ziel.querySelectorAll('.f-tabs button').forEach(k => k.setAttribute('aria-selected', String(k === knopf)));
         ziel.querySelectorAll('.f-bereich').forEach(s => s.classList.toggle('aktiv', s.id === `f-${knopf.dataset.bereich}`));
     }));
+
+    ziel.querySelectorAll('.f-tabelle').forEach(macheSortierbar);
 
     const suche = ziel.querySelector('.f-suche input');
     if (suche) {
