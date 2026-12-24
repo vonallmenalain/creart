@@ -1,0 +1,4 @@
+# Netlify (Projekt creart-buha): App-Dateien nach dist/ kopieren und die Version eintragen.
+[build]
+  command = "node scripts/bauen.mjs"
+  publish = "dist"

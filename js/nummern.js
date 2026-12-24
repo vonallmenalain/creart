@@ -5,7 +5,7 @@
 // Ohne Verbindung sind Transaktionen nicht möglich: Dann wird der Datensatz ohne Nummer
 // gespeichert und die Nummer automatisch nachgetragen, sobald wieder eine Verbindung besteht.
 import { db, doc, collection, runTransaction, serverTimestamp } from './firestore.js';
-import { anlegen } from './daten.js';
+import { anlegen, alsVorgang } from './daten.js';
 
 function nummerAus(code) {
     const treffer = String(code || '').match(/(\d+)(?!.*\d)/);
@@ -54,11 +54,11 @@ export async function anlegenMitNummer(art, daten, bekannteListe) {
     if (navigator.onLine) {
         const ref = doc(collection(db, art.sammlung));
         try {
-            const nummer = await runTransaction(db, async (tx) => {
+            const nummer = await alsVorgang(runTransaction(db, async (tx) => {
                 const neu = await naechsteNummer(tx, art, art.hoechste(bekannteListe));
                 tx.set(ref, { ...daten, [art.feld]: neu, erstellt_am: serverTimestamp(), geaendert_am: serverTimestamp() });
                 return neu;
-            });
+            }));
             return { id: ref.id, nummer };
         } catch (fehler) {
             if (!istVerbindungsfehler(fehler)) throw fehler;

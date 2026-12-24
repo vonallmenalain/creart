@@ -164,10 +164,10 @@
     </header>
 
     <nav class="nav-tabs">
-        <button class="tab-btn active" onclick="openTab('journal', event)"><span class="tab-icon" aria-hidden="true">📒</span><span class="tab-lang">Erfassen & Journal</span><span class="tab-kurz">Journal</span></button>
-        <button class="tab-btn" onclick="openTab('er', event)"><span class="tab-icon" aria-hidden="true">📈</span><span class="tab-lang">Erfolgsrechnung</span><span class="tab-kurz">ER</span></button>
-        <button class="tab-btn" onclick="openTab('bilanz', event)"><span class="tab-icon" aria-hidden="true">⚖️</span><span class="tab-lang">Bilanz</span><span class="tab-kurz">Bilanz</span></button>
-        <button class="tab-btn" onclick="openTab('kp', event)"><span class="tab-icon" aria-hidden="true">📋</span><span class="tab-lang">Kontenplan</span><span class="tab-kurz">Konten</span></button>
+        <button class="tab-btn active" data-tab="journal" onclick="openTab('journal', event)"><span class="tab-icon" aria-hidden="true">📒</span><span class="tab-lang">Erfassen & Journal</span><span class="tab-kurz">Journal</span></button>
+        <button class="tab-btn" data-tab="er" onclick="openTab('er', event)"><span class="tab-icon" aria-hidden="true">📈</span><span class="tab-lang">Erfolgsrechnung</span><span class="tab-kurz">ER</span></button>
+        <button class="tab-btn" data-tab="bilanz" onclick="openTab('bilanz', event)"><span class="tab-icon" aria-hidden="true">⚖️</span><span class="tab-lang">Bilanz</span><span class="tab-kurz">Bilanz</span></button>
+        <button class="tab-btn" data-tab="kp" onclick="openTab('kp', event)"><span class="tab-icon" aria-hidden="true">📋</span><span class="tab-lang">Kontenplan</span><span class="tab-kurz">Konten</span></button>
     </nav>
 
     <div id="journal" class="tab-content active">
@@ -418,6 +418,7 @@
         import { escapeHtml, formatCHF, formatDatumCH, todayLocal, parseRappen } from "./js/utils.js";
         import { objekte, unterobjekte, kontenplan, ERSTES_JAHR, initJahresAuswahl } from "./js/config.js";
         import { toast, bestaetigen } from "./js/ui.js";
+        import { registriereSeite, felderLesen, felderSetzen } from "./js/pwa.js";
         
         
         onAuthStateChanged(auth, (user) => {
@@ -425,6 +426,7 @@
                 document.getElementById('eingabeFormular').style.display = 'block';
                 document.getElementById('globalFilterBar').style.display = 'flex';
                 init(); 
+                stelleAnsichtWiederHer(registriereSeite({ inArbeit: () => !!bearbeitungsModusId, sichern: sichereAnsicht }));
                 ladeDaten();
             } else {
                 window.location.href = "index.html";
@@ -464,6 +466,29 @@
             document.getElementById('rFiltIntern').checked = !istAbschlussAnsicht;
             wendeFilterAn();
         };
+
+        // Ansicht über das automatische Laden einer neuen Version hinweg behalten (js/pwa.js).
+        const ANSICHT_FELDER = ['globalFilterBar', 'datum', 'objekt', 'sollKonto', 'habenKonto'];
+        function sichereAnsicht() {
+            return {
+                jahr: document.getElementById('selectedYear').value,
+                tab: aktiverTab, felder: felderLesen(...ANSICHT_FELDER), abschluss: istAbschlussAnsicht,
+                unterobjekt: aktuellesUnterobjekt, sortierung: aktuelleSortierung,
+                journalLimit: Number.isFinite(journalLimit) ? journalLimit : null
+            };
+        }
+        function stelleAnsichtWiederHer(ansicht) {
+            if (!ansicht) return;
+            felderSetzen({ selectedYear: ansicht.jahr }, 'selectedYear');
+            updateYearConstraints(document.getElementById('selectedYear').value);
+            felderSetzen(ansicht.felder, ...ANSICHT_FELDER);
+            istAbschlussAnsicht = !!ansicht.abschluss;
+            aktuellesUnterobjekt = ansicht.unterobjekt || '';
+            renderUnterobjektAuswahl();
+            if (ansicht.sortierung) aktuelleSortierung = ansicht.sortierung;
+            journalLimit = ansicht.journalLimit || Infinity;
+            document.querySelector(`.tab-btn[data-tab="${ansicht.tab}"]`)?.click();
+        }
 
         window.changeYear = () => {
             const year = document.getElementById('selectedYear').value;
