@@ -1,9 +1,10 @@
-// Profilmenü oben rechts: angemeldetes Konto, Änderungsprotokoll, Abmelden und die geladene Version.
+// Profilmenü oben rechts: angemeldetes Konto, Teilen, Änderungsprotokoll, Abmelden und die geladene Version.
 import { auth, onAuthStateChanged, signOut } from './firebase.js';
 import { escapeHtml } from './utils.js';
 import { VERSION, PR, GEBAUT } from './version.js';
 
 const LINKS = [
+    { ziel: 'teilen.html', icon: '🔗', text: 'Teilen' },
     { ziel: 'admin.html', icon: '🕘', text: 'Änderungsprotokoll' }
 ];
 

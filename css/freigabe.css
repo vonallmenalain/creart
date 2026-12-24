@@ -1,0 +1,86 @@
+/* Geteilte Berichte: Seite "Teilen" (teilen.html) und Ansicht des Berichts (freigabe.html) */
+
+/* Bericht */
+.f-kopf { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+.f-kopf h1 { margin: 0 0 6px; font-size: 1.6rem; color: var(--primary); overflow-wrap: anywhere; }
+.f-kopf p { margin: 0 0 2px; color: var(--secondary); }
+.f-tabs { display: flex; gap: 4px; margin-bottom: 16px; padding: 4px; overflow-x: auto; background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius); width: fit-content; max-width: 100%; }
+.f-tabs button { min-height: 38px; padding: 0 16px; border: none; border-radius: var(--radius-sm); background: none; color: var(--secondary); font: inherit; font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.f-tabs button:hover { background: var(--surface-muted); }
+.f-tabs button[aria-selected="true"] { background: var(--primary); color: #fff; }
+.f-bereich { display: none; }
+.f-bereich.aktiv { display: block; }
+.f-tabelle td { font-size: var(--fs-sm); vertical-align: top; }
+.f-tabelle .f-text { white-space: normal; min-width: 180px; }
+.f-tabelle .f-konto { white-space: normal; min-width: 120px; }
+.f-tabelle tfoot td { border-top: 2px solid var(--primary); }
+.f-marke { display: inline-block; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--surface-info); font-size: var(--fs-xs); font-weight: 600; }
+.f-suche { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.f-suche input { flex: 1; max-width: 420px; min-width: 0; }
+.f-kennzahl { margin: 0 0 14px; }
+.f-zwischentitel { margin: 28px 0 10px; }
+
+/* Zugang zum Bericht */
+.zugang { max-width: 440px; margin: 8vh auto 0; }
+.zugang h1 { margin: 0 0 12px; font-size: 1.35rem; color: var(--primary); }
+.zugang p { line-height: 1.55; margin: 0 0 16px; }
+.zugang .btn { width: 100%; }
+.zugang .btn + .btn { margin-top: 10px; }
+.zugang-code { width: 100%; margin-bottom: 14px; text-align: center; font-size: 1.7rem !important; font-weight: 700; letter-spacing: 0.35em; text-indent: 0.35em; font-variant-numeric: tabular-nums; }
+.zugang-fehler { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--danger-bg); border: 1px solid var(--danger-border); color: #b42318; font-size: var(--fs-sm); }
+.zugang-fehler:empty { display: none; }
+.f-fuss { margin: 24px 0 8px; text-align: center; color: var(--text-muted); font-size: var(--fs-sm); }
+
+/* Seite "Teilen" */
+.teilen-kopf { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; }
+.teilen-kopf h2 { margin: 0 0 4px; }
+.teilen-kopf p { margin: 0; max-width: 680px; color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.5; }
+.teilen-gruppe { margin: 0 0 22px; padding: 0; border: none; min-width: 0; }
+.teilen-gruppe legend { padding: 0; margin-bottom: 10px; font-weight: 700; color: var(--primary); }
+.teilen-gruppe .form-grid { margin-bottom: 0; }
+.teilen-wahl { display: flex; flex-wrap: wrap; gap: 10px; }
+.teilen-wahl + .teilen-wahl { margin-top: 10px; }
+.teilen-wahl label { display: inline-flex; align-items: center; gap: 8px; min-height: var(--control-h); margin: 0; padding: 0 14px; background: #fff; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
+.teilen-wahl label:has(input:checked) { background: var(--surface-info); border-color: #9db8e8; }
+.teilen-wahl label:has(input:disabled) { opacity: 0.5; cursor: default; }
+.teilen-wahl input { flex: none; width: 17px; height: 17px; margin: 0; }
+.teilen-wahl .gruppenname { align-self: center; min-width: 100px; color: var(--text-muted); font-size: var(--fs-sm); font-weight: 600; }
+.teilen-aktionen { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.teilen-eintrag { display: flex; justify-content: space-between; gap: 14px 24px; flex-wrap: wrap; padding: 16px 0; border-top: 1px solid var(--line); }
+.teilen-eintrag:first-child { border-top: none; }
+.teilen-eintrag > div:first-child { flex: 1; min-width: min(320px, 100%); }
+.teilen-eintrag h3 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 4px; overflow-wrap: anywhere; }
+.teilen-eintrag p { margin: 0 0 3px; color: var(--text-muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.teilen-eintrag .aktionen { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; }
+.teilen-kopf .btn[hidden], .teilen-gruppe .form-group[hidden] { display: none; }
+.teilen-hinweis { margin-bottom: 20px; padding: 14px 16px; border-radius: var(--radius); background: var(--warning-bg); border: 1px solid var(--intern-border); color: var(--intern-text); font-size: var(--fs-sm); line-height: 1.55; }
+.teilen-hinweis code { font-size: 0.95em; }
+.freigabe-vorschau { width: min(1200px, calc(100vw - 32px)); max-width: none; height: calc(100dvh - 32px); max-height: none; padding: 0; border: none; border-radius: var(--radius-lg); background: var(--bg); box-shadow: var(--shadow-pop); }
+.freigabe-vorschau::backdrop { background: rgba(15, 23, 42, 0.5); }
+.vorschau-leiste { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 20px; background: var(--primary); color: #fff; font-size: var(--fs-sm); }
+.vorschau-inhalt { padding: 24px; }
+
+@media (max-width: 768px) {
+    .teilen-aktionen .btn, .teilen-eintrag .aktionen .btn-small { flex: 1; }
+    .teilen-eintrag .aktionen { width: 100%; }
+    .teilen-eintrag .aktionen .btn-small { min-height: var(--control-h); white-space: nowrap; }
+    .teilen-wahl .gruppenname { width: 100%; }
+    .teilen-wahl label { flex: 1 1 auto; min-width: calc(50% - 5px); }
+    .vorschau-inhalt { padding: 14px; }
+    .freigabe-vorschau { width: 100vw; height: 100dvh; border-radius: 0; }
+    .f-kopf .btn { width: 100%; }
+}
+
+/* Drucken: alle freigegebenen Bereiche nacheinander, ohne Bedienelemente */
+@media print {
+    body { background: #fff; padding: 0; max-width: none; }
+    .nicht-drucken, .toast-container, .netz-banner, .vorschau-leiste { display: none !important; }
+    body:has(.freigabe-vorschau[open]) > :not(.freigabe-vorschau) { display: none !important; }
+    .freigabe-vorschau { position: static; width: auto; height: auto; overflow: visible; box-shadow: none; }
+    .f-bereich { display: block; padding: 0; margin: 0 0 24px; border: none; box-shadow: none; }
+    .f-bereich + .f-bereich { break-before: page; }
+    .f-tabelle tr { break-inside: avoid; }
+    .f-tabelle tr[hidden] { display: table-row; }
+    .f-tabelle td, .f-tabelle th { padding: 4px 6px; font-size: 9pt; }
+    .table-container { overflow: visible; }
+}

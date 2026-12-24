@@ -1,4 +1,16 @@
 # Netlify (Projekt creart-buha): App-Dateien nach dist/ kopieren und die Version eintragen.
+# Die Functions (Freigaben) liegen in netlify/functions.
 [build]
   command = "node scripts/bauen.mjs"
   publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Geteilte Berichte: nicht in Suchmaschinen, Link nie als Herkunft weitergeben, nicht einbettbar.
+[[headers]]
+  for = "/freigabe*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Referrer-Policy = "no-referrer"
+    X-Frame-Options = "DENY"

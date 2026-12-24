@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Teilen - CreArt Buchhaltung</title>
+    <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="css/berichte.css">
+    <link rel="stylesheet" href="css/freigabe.css">
+    <link rel="manifest" href="manifest.webmanifest">
+    <meta name="theme-color" content="#2c3e50">
+    <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="CreArt">
+    <script type="module" src="js/pwa.js"></script>
+    <script type="module" src="js/profil.js"></script>
+    <script type="module" src="js/teilen.js"></script>
+</head>
+<body>
+
+    <header class="app-header">
+        <h1 class="app-title">Teilen</h1>
+        <div class="app-header-actions">
+            <nav class="app-nav" aria-label="Bereiche">
+                <a href="eingabe.html" class="app-nav-link">Buchhaltung</a>
+                <a href="verwaltung.html" class="app-nav-link">Verwaltung</a>
+            </nav>
+            <div class="profil" id="profil"></div>
+        </div>
+    </header>
+
+    <div class="teilen-hinweis" id="einrichten" hidden>
+        <strong>Der Mailversand ist noch nicht eingerichtet.</strong> Die Vorschau funktioniert schon, verschicken geht erst danach. Auf Netlify unter «Project configuration → Environment variables» fehlen: <span id="einrichtenNamen"></span>. Danach dort einen neuen Deploy auslösen und veröffentlichen.
+    </div>
+
+    <div class="card" id="formKarte" hidden>
+        <h2 id="formTitel">Neue Freigabe</h2>
+        <form id="freigabeForm" novalidate autocomplete="off">
+            <fieldset class="teilen-gruppe">
+                <legend>Für wen</legend>
+                <div class="form-grid">
+                    <div class="form-group col-5"><label for="email">E-Mail-Adresse (genau eine)</label><input type="email" id="email" placeholder="name@example.com"></div>
+                    <div class="form-group col-4"><label for="titel">Titel</label><input type="text" id="titel" maxlength="120"></div>
+                    <div class="form-group col-3"><label for="tage">Verfügbar</label>
+                        <select id="tage"><option value="0" hidden></option><option value="7">7 Tage</option><option value="30">30 Tage</option><option value="90">90 Tage</option><option value="365">1 Jahr</option></select></div>
+                    <div class="form-group col-12" id="gruppeNachricht"><label for="nachricht">Persönliche Nachricht (freiwillig, steht in der E-Mail)</label><textarea id="nachricht" rows="3" maxlength="2000"></textarea></div>
+                </div>
+            </fieldset>
+
+            <fieldset class="teilen-gruppe">
+                <legend>Was wird geteilt</legend>
+                <div id="wahlBereiche"></div>
+            </fieldset>
+
+            <fieldset class="teilen-gruppe">
+                <legend>Zeitraum</legend>
+                <div class="form-grid">
+                    <div class="form-group col-3"><label for="jahr">Jahr</label><select id="jahr"></select></div>
+                    <div class="form-group col-3"><label for="von">Von</label><input type="date" id="von"></div>
+                    <div class="form-group col-3"><label for="bis">Bis</label><input type="date" id="bis"></div>
+                </div>
+            </fieldset>
+
+            <fieldset class="teilen-gruppe" id="gruppeObjekte">
+                <legend>Objekte</legend>
+                <div class="teilen-wahl" id="wahlObjekte"></div>
+            </fieldset>
+
+            <fieldset class="teilen-gruppe" id="gruppeMarkiert">
+                <legend>Markierte Buchungen</legend>
+                <div class="teilen-wahl">
+                    <span class="gruppenname">Mitzählen</span>
+                    <label><input type="checkbox" id="intern"> 🔸 Intern</label>
+                    <label><input type="checkbox" id="privat"> 🟩 Privat</label>
+                    <label><input type="checkbox" id="nachverfolgung"> 🔴 Nachverfolgung</label>
+                </div>
+                <div class="teilen-wahl">
+                    <span class="gruppenname">Anzeigen</span>
+                    <label><input type="checkbox" id="markierungen"> Markierung im Journal</label>
+                    <label><input type="checkbox" id="hinweis"> Hinweis, wie viele Buchungen fehlen</label>
+                </div>
+                <p class="small-note" style="margin: 10px 0 0;">Was nicht mitzählt, fehlt in Erfolgsrechnung, Bilanz und Journal und wird gar nicht erst übertragen.</p>
+            </fieldset>
+
+            <fieldset class="teilen-gruppe" id="gruppeNamen">
+                <legend>Personen</legend>
+                <div class="teilen-wahl"><label><input type="checkbox" id="namen"> Namen von Kundinnen, Kunden und Gästen zeigen</label></div>
+            </fieldset>
+
+            <div class="teilen-aktionen">
+                <button type="button" class="btn btn-outline" id="btnAbbrechen">Abbrechen</button>
+                <button type="button" class="btn btn-outline" id="btnVorschau">Vorschau</button>
+                <button type="submit" class="btn btn-primary" id="btnFreigeben">Freigeben & Mail senden</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="card">
+        <div class="teilen-kopf">
+            <div>
+                <h2>Freigaben</h2>
+                <p>Teile einen Bericht mit einer einzelnen Person. Sie erhält eine E-Mail mit Link und bestätigt sich beim Öffnen mit einem Code. Geteilt wird der Stand von jetzt; spätere Buchungen erscheinen erst mit «Stand aktualisieren».</p>
+            </div>
+            <button type="button" class="btn btn-primary" id="btnNeu">＋ Neue Freigabe</button>
+        </div>
+        <div id="liste" style="margin-top: 16px;"><p class="muted">Lade Freigaben…</p></div>
+    </div>
+
+    <dialog class="freigabe-vorschau" id="vorschau" aria-label="Vorschau des Berichts">
+        <div class="vorschau-leiste"><span></span><button type="button" class="btn-small" id="vorschauZu">Schliessen</button></div>
+        <div class="vorschau-inhalt"></div>
+    </dialog>
+</body>
+</html>
