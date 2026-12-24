@@ -1,6 +1,5 @@
 // Verbindung nach aussen für die Netlify Functions: Anmeldung prüfen und E-Mails verschicken.
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import nodemailer from 'nodemailer';
 
 const FIREBASE_PROJEKT = 'buchhaltung-9c1c9';
 // Dieselben Konten wie in firebase/firestore.rules (tests/server.test.mjs vergleicht beide Listen).
@@ -17,20 +16,29 @@ export async function pruefeBesitzer(idToken, schluesselQuelle = schluessel) {
     return { uid: payload.sub, email: payload.email };
 }
 
-// Mailversand über SMTP, mit denselben Einstellungen wie in der Foto-App.
-export function erstellePost(env = process.env) {
-    const fehlend = ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'MAIL_FROM'].filter(name => !env[name]);
-    const port = Number(env.SMTP_PORT || 587);
+// Mailversand über Resend. Der Schlüssel steht nur in den Netlify-Umgebungsvariablen.
+const ABSENDER = 'CreArt Buchhaltung <buchhaltung@alae.app>';   // Domain ist bei Resend bestätigt; MAIL_FROM übersteuert
+
+export function erstellePost(env = process.env, hole = fetch) {
+    const schluesselResend = (env.RESEND_API_KEY || '').trim();
     return {
-        fehlend,
+        fehlend: schluesselResend ? [] : ['RESEND_API_KEY'],
         async sende({ an, antwortAn, subject, html, text }) {
-            const transport = nodemailer.createTransport({
-                host: env.SMTP_HOST, port, secure: env.SMTP_SECURE === 'true' || port === 465,
-                auth: { user: env.SMTP_USER, pass: env.SMTP_PASS },
-                connectionTimeout: 7000, greetingTimeout: 7000, socketTimeout: 7000
-            });
-            // Als Objekt: nodemailer liest die Adresse dann nicht als Liste mehrerer Empfänger.
-            await transport.sendMail({ from: env.MAIL_FROM, to: { name: '', address: an }, ...(antwortAn ? { replyTo: antwortAn } : {}), subject, html, text });
+            let antwort;
+            try {
+                antwort = await hole('https://api.resend.com/emails', {
+                    method: 'POST',
+                    headers: { authorization: `Bearer ${schluesselResend}`, 'content-type': 'application/json' },
+                    body: JSON.stringify({ from: env.MAIL_FROM || ABSENDER, to: [an], ...(antwortAn ? { reply_to: antwortAn } : {}), subject, html, text }),
+                    signal: AbortSignal.timeout(8000)
+                });
+            } catch (e) {
+                throw new Error('Resend ist nicht erreichbar.');
+            }
+            if (!antwort.ok) {
+                const fehler = await antwort.json().catch(() => null);
+                throw new Error(`Resend: ${fehler?.message || `Fehler ${antwort.status}`}`);
+            }
         }
     };
 }

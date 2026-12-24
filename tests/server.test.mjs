@@ -153,9 +153,9 @@ test('neuer Stand ändert den Bericht, nicht die Adresse', async () => {
 });
 
 test('Mailversand fehlt oder scheitert', async () => {
-    post.fehlend = ['SMTP_HOST'];
+    post.fehlend = ['RESEND_API_KEY'];
     assert.equal((await ruf('erstellen', neu, 'gut')).art, 'einrichten');
-    assert.deepEqual((await ruf('liste', {}, 'gut')).fehlend, ['SMTP_HOST']);
+    assert.deepEqual((await ruf('liste', {}, 'gut')).fehlend, ['RESEND_API_KEY']);
     post.fehlend = [];
     post.sende = async () => { throw new Error('Server nicht erreichbar'); };
     const f = await erstelle();
@@ -185,6 +185,23 @@ test('Login: nur die berechtigten Konten, nur dieses Projekt', async () => {
     }
 });
 
-test('meldet fehlende Einstellungen für den Mailversand', () => {
-    assert.deepEqual(erstellePost({ SMTP_HOST: 'x' }).fehlend, ['SMTP_USER', 'SMTP_PASS', 'MAIL_FROM']);
+test('Mailversand über Resend', async () => {
+    assert.deepEqual(erstellePost({}).fehlend, ['RESEND_API_KEY']);
+    assert.deepEqual(erstellePost({ RESEND_API_KEY: ' ' }).fehlend, ['RESEND_API_KEY']);
+
+    let anfrage, antwort = Response.json({ id: '1' });
+    const versand = erstellePost({ RESEND_API_KEY: 're_test\n' }, async (url, opt) => { anfrage = { url, ...opt }; return antwort; });
+    assert.deepEqual(versand.fehlend, []);
+    const mail = { an: 'treuhand@example.org', antwortAn: 'ich@example.com', subject: 'Betreff', html: '<p>Hallo</p>', text: 'Hallo' };
+    await versand.sende(mail);
+    assert.equal(anfrage.url, 'https://api.resend.com/emails');
+    assert.equal(anfrage.headers.authorization, 'Bearer re_test');
+    assert.deepEqual(JSON.parse(anfrage.body), {
+        from: 'CreArt Buchhaltung <buchhaltung@alae.app>', to: ['treuhand@example.org'], reply_to: 'ich@example.com', subject: 'Betreff', html: '<p>Hallo</p>', text: 'Hallo'
+    });
+
+    antwort = Response.json({ statusCode: 403, name: 'validation_error', message: 'The alae.app domain is not verified.' }, { status: 403 });
+    await assert.rejects(versand.sende(mail), /^Error: Resend: The alae.app domain is not verified/);
+    const offline = erstellePost({ RESEND_API_KEY: 'x' }, async () => { throw new TypeError('fetch failed'); });
+    await assert.rejects(offline.sende(mail), /nicht erreichbar/);
 });
