@@ -2,7 +2,7 @@
 // Der Bericht entsteht hier im Browser aus den Daten der Buchhaltung; der Server erhält nur den
 // fertigen Auszug (js/freigabe-daten.js) und verschickt die E-Mail (server/freigabe.mjs).
 import { auth, onAuthStateChanged } from './firebase.js';
-import { abonniere } from './sync.js';
+import { lade, ladeAlle, bisherGeladen } from './laden.js';
 import { alsVorgang } from './daten.js';
 import { objekte, initJahresAuswahl } from './config.js';
 import { escapeHtml, formatDatumCH } from './utils.js';
@@ -13,7 +13,6 @@ import { zeichneFreigabe } from './freigabe-ansicht.js';
 import { ARCHIV, istArchivJahr, archivJahre, baueArchivJahr, beschreibeQuelle, ergaenzeArchivJahre } from './archiv.js';
 
 const $ = (id) => document.getElementById(id);
-const DATEN_WARTEZEIT_MS = 20000;
 const SCHALTER = ['intern', 'privat', 'nachverfolgung', 'markierungen', 'hinweis', 'namen'];
 
 let freigaben = [];
@@ -57,30 +56,12 @@ async function mitKnopf(knopf, fn) {
 
 // ---------- Daten der Buchhaltung ----------
 
-// Lädt eine Sammlung einmal und hält sie aktuell. Fertig, sobald der Server den Stand bestätigt hat:
-// Ein Bericht aus einem veralteten Cache wäre schlimmer als ein kurzes Warten.
-const sammlungen = new Map();
-function hole(name) {
-    if (!sammlungen.has(name)) {
-        const eintrag = { dokumente: [], bereit: null };
-        eintrag.bereit = new Promise((fertig, fehler) => {
-            const zeitlimit = setTimeout(() => fehler(new Error('Die Daten konnten nicht vollständig geladen werden. Bitte Verbindung prüfen.')), DATEN_WARTEZEIT_MS);
-            abonniere(name, (dokumente, info) => {
-                eintrag.dokumente = dokumente;
-                if (name === ARCHIV && !info.nurStatus) ergaenzeArchivJahre($('jahr'), archivJahre(dokumente));
-                if (info.serverAktuell) { clearTimeout(zeitlimit); fertig(); }
-            }, (e) => { clearTimeout(zeitlimit); console.error(e); fehler(new Error('Die Daten konnten nicht geladen werden.')); });
-        });
-        eintrag.bereit.catch(() => sammlungen.delete(name));   // beim nächsten Mal neu versuchen
-        sammlungen.set(name, eintrag);
-    }
-    return sammlungen.get(name);
-}
+const holeArchiv = () => lade(ARCHIV, (dokumente, info) => { if (!info.nurStatus) ergaenzeArchivJahre($('jahr'), archivJahre(dokumente)); });
 async function holeAuszug(auswahl) {
-    const namen = istArchivJahr(auswahl.von.slice(0, 4)) ? [ARCHIV] : ['buchungen', 'eroeffnungsbilanz', ...BEREICHE.filter(b => b.sammlung && auswahl.bereiche.includes(b.id)).map(b => b.sammlung)];
-    const geladen = namen.map(hole);
-    await Promise.all(geladen.map(s => s.bereit));
-    return erstelleAuszug(auswahl, Object.fromEntries(namen.map((name, i) => [name, geladen[i].dokumente])));
+    const archiv = istArchivJahr(auswahl.von.slice(0, 4));
+    if (archiv) holeArchiv();
+    const namen = archiv ? [ARCHIV] : ['buchungen', 'eroeffnungsbilanz', ...BEREICHE.filter(b => b.sammlung && auswahl.bereiche.includes(b.id)).map(b => b.sammlung)];
+    return erstelleAuszug(auswahl, await ladeAlle(namen));
 }
 
 // ---------- Formular ----------
@@ -97,7 +78,7 @@ function baueFormular() {
 
 const archivGewaehlt = () => istArchivJahr($('jahr').value);
 const gewaehlteVersion = () => document.querySelector('#freigabeForm input[name="version"]:checked')?.value;
-const archivStand = (abschluss) => baueArchivJahr(sammlungen.get(ARCHIV)?.dokumente || [], $('jahr').value, abschluss);
+const archivStand = (abschluss) => baueArchivJahr(bisherGeladen(ARCHIV), $('jahr').value, abschluss);
 
 const gewaehlt = (name) => [...document.querySelectorAll(`#freigabeForm input[name="${name}"]:checked`)].map(i => i.value);
 const setzeGewaehlt = (name, werte) => document.querySelectorAll(`#freigabeForm input[name="${name}"]`).forEach(i => { i.checked = werte.includes(i.value); });
@@ -276,7 +257,7 @@ const AKTIONEN = {
         toast('Der Bericht zeigt jetzt die aktuellen Zahlen.', 'success');
     },
     async anpassen(f) {
-        if (istArchivJahr(f.auswahl.von.slice(0, 4))) await hole(ARCHIV).bereit;
+        if (istArchivJahr(f.auswahl.von.slice(0, 4))) await holeArchiv().bereit;
         oeffneFormular(f);
     },
     async link(f) {
@@ -320,6 +301,7 @@ function start() {
     registriereSeite({ inArbeit: () => !$('formKarte').hidden, sichern: () => null });
     baueFormular();
     $('btnNeu').onclick = () => oeffneFormular();
+    $('btnNeu').disabled = false;   // vorher ginge ein Klick verloren
     $('btnAbbrechen').onclick = schliesseFormular;
     $('jahr').onchange = () => setzeJahr($('jahr').value);
     document.querySelectorAll('#freigabeForm input[name="version"]').forEach(i => { i.onchange = setzeTitel; });
@@ -336,9 +318,9 @@ function start() {
         const freigabe = freigaben.find(f => f.id === knopf?.closest('.teilen-eintrag').dataset.id);
         if (freigabe) mitKnopf(knopf, () => AKTIONEN[knopf.dataset.aktion](freigabe));
     });
-    hole('buchungen');
-    hole('eroeffnungsbilanz');
-    hole(ARCHIV);
+    lade('buchungen');
+    lade('eroeffnungsbilanz');
+    holeArchiv();
     ladeListe();
 }
 
