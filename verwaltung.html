@@ -729,7 +729,11 @@
         import { serverTimestamp } from "./js/firestore.js";
         import { abonniere } from "./js/sync.js";
         import { anlegen, aendern, loeschen, stapel } from "./js/daten.js";
-        import { KUNDEN, debitorenFuer, anlegenMitNummer, nummerNachtragen } from "./js/nummern.js";
+        import { KUNDEN, debitorenFuer, anlegenMitNummer, nummerNachtragen, kundeSicherstellen } from "./js/nummern.js";
+        import {
+            DEBITOR_ONLINE as debitorOnlineOptionen, kundenName as getCustomerDisplayName, istBezahlt as isDebitorBezahlt, mahnstufeVon as getMahnstufe,
+            mitNummer, naechsteRechnungsnummer, pruefeVerkauf, pruefeDebitor, pruefeAufenthalt
+        } from "./js/eintraege.js";
         import { escapeHtml, formatCHF, formatDatumCH, todayLocal, textVergleich, verzoegert, parseRappen } from "./js/utils.js";
         import { produkte, unterobjekte, initJahresAuswahl } from "./js/config.js";
         import { registriereSeite, felderLesen, felderSetzen } from "./js/pwa.js";
@@ -741,7 +745,6 @@
         // Farbmarkierung pro Ferienwohnungs-Objekt
         const fwChipKlasse = (objekt) => objekt === 'Studio' ? 'chip-studio' : objekt === '2-Zimmer' ? 'chip-zimmer' : 'offen';
         const monateNamen = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
-        const debitorOnlineOptionen = ["A", "O", "B", "WV", "Mail", "Telefon"];
 
         // Die Daten kommen aus dem lokalen Cache; vom Server werden nur Aenderungen geladen
         // (js/sync.js). Die Verbindungen bleiben offen, auch wenn der Tab im Hintergrund ist.
@@ -1035,10 +1038,6 @@
             return match ? parseInt(match[1], 10) : fallback;
         }
 
-        function getCustomerDisplayName(kunde) {
-            return [kunde?.vorname, kunde?.nachname].filter(Boolean).join(' ').trim() || 'Ohne Namen';
-        }
-
         function setCollapsibleState(cardId, expanded, labelId, iconId) {
             const card = document.getElementById(cardId);
             if (card) card.classList.toggle('is-collapsed', !expanded);
@@ -1319,7 +1318,6 @@
             const datum = document.getElementById('eventDatum').value;
             const eventName = document.getElementById('eventName').value.trim();
             const ort = document.getElementById('eventOrt').value.trim();
-            if (!datum || !eventName) return showToast('Datum und Bezeichnung sind Pflichtfelder.', 'warning');
 
             const eventProdukte = [];
             const anzahlInputs = document.querySelectorAll('.anzahl-input');
@@ -1333,9 +1331,9 @@
                     eventProdukte.push({ name: produkte[i], anzahl, betrag_rappen: betragRappen });
                 }
             }
-            if (eventProdukte.length === 0) return showToast('Bitte trage mindestens bei einem Produkt einen Wert ein.', 'warning');
-
             const payload = { typ, datum, event_name: eventName, ort: typ === 'markt' ? ort : '', produkte: eventProdukte };
+            const fehler = pruefeVerkauf(payload);
+            if (fehler) return showToast(fehler, 'warning');
             try {
                 if (bearbeitungsEventId) {
                     await aendern('verkaeufe_events', bearbeitungsEventId, payload);
@@ -1998,37 +1996,6 @@
             updateDebitorKundenStatus();
         };
 
-        function matchCustomerFromDebitorPayload(payload) {
-            const selectedId = document.getElementById('debitorKundeId').value;
-            if (selectedId) return adressenDaten.find(a => a.id === selectedId) || null;
-            const exactMatch = adressenDaten.find(kunde =>
-                normText(kunde.vorname) === normText(payload.vorname) && normText(kunde.nachname) === normText(payload.nachname) &&
-                normText(kunde.strasse) === normText(payload.strasse) && normText(kunde.plz) === normText(payload.plz) && normText(kunde.ort) === normText(payload.ort)
-            );
-            if (exactMatch) return exactMatch;
-            return adressenDaten.find(kunde => normText(kunde.vorname) === normText(payload.vorname) && normText(kunde.nachname) === normText(payload.nachname) && normText(kunde.ort) === normText(payload.ort)) || null;
-        }
-
-        async function ensureCustomerForDebitor(payload) {
-            const matched = matchCustomerFromDebitorPayload(payload);
-            if (matched) return { kunde_id: matched.id, kunde_nummer: matched.kundennummer || '', created_customer: false };
-            const adressePayload = { vorname: payload.vorname, nachname: payload.nachname, strasse: payload.strasse, plz: payload.plz, ort: payload.ort, produkte: '' };
-            const { id, nummer } = await anlegenMitNummer(KUNDEN, adressePayload, adressenDaten);
-            return { kunde_id: id, kunde_nummer: nummer, created_customer: true };
-        }
-
-        function isDebitorBezahlt(debitor) { return (debitor.bezahlt_status || 'Nein') !== 'Nein'; }
-
-        // Mahnstufe 0–3. Ältere Einträge haben nur den Text ("1. Mahnung gesendet"):
-        // daraus wird die Stufe abgeleitet, bis der Debitor neu gespeichert wird.
-        function getMahnstufe(debitor) {
-            if (Number.isInteger(debitor.mahnstufe)) return debitor.mahnstufe;
-            const text = String(debitor.mahnung || '');
-            const treffer = text.match(/([123])\.\s*mahnung/i);
-            if (treffer) return Number(treffer[1]);
-            return /mahnung/i.test(text) ? 1 : 0;
-        }
-
         function istGemahntOffen(debitor) { return !isDebitorBezahlt(debitor) && getMahnstufe(debitor) > 0; }
 
         window.bezahltGeaendert = () => {
@@ -2049,12 +2016,7 @@
         function rechnungsnummerVorschlag() {
             const datum = document.getElementById('debitorDatum').value;
             const jahr = (datum || document.getElementById('selectedYear').value).slice(0, 4);
-            const muster = new RegExp(`^${jahr}-(\\d+)$`);
-            const hoechste = debitorenDaten.reduce((max, d) => {
-                const treffer = String(d.nummer || '').trim().match(muster);
-                return treffer ? Math.max(max, parseInt(treffer[1], 10)) : max;
-            }, 0);
-            return `${jahr}-${String(hoechste + 1).padStart(3, '0')}`;
+            return naechsteRechnungsnummer(debitorenDaten, jahr);
         }
 
         function aktualisiereNummerVorschlag() {
@@ -2086,16 +2048,12 @@
             const betragRappen = betragText ? parseRappen(betragText) : 0;
             const vorname = document.getElementById('debitorVorname').value.trim();
             const online = getSelectedDebitorOnlineValues();
-            if (!Number.isFinite(betragRappen) || betragRappen < 0) {
-                return showToast('Bitte einen gültigen Betrag eingeben (z.B. 45.50 oder 45,50).', 'warning');
-            }
-            if (!nummer && !rechnungsdatum && !nachname && !vorname && betragRappen <= 0) {
-                return showToast('Bitte mindestens ein Kernfeld erfassen (z.B. Nummer, Datum, Name oder Betrag).', 'warning');
-            }
+            const fehler = pruefeDebitor({ nummer, rechnungsdatum, vorname, nachname, betrag_rappen: betragRappen });
+            if (fehler) return showToast(fehler, 'warning');
 
             // Warnung, wenn die Rechnungsnummer schon bei einem anderen Debitor vorkommt
             if (nummer) {
-                const doppelt = debitorenDaten.find(d => d.id !== bearbeitungsDebitorId && normText(d.nummer) === normText(nummer));
+                const doppelt = mitNummer(debitorenDaten, nummer, bearbeitungsDebitorId);
                 if (doppelt && !await bestaetigen({
                     titel: 'Rechnungsnummer bereits vergeben',
                     text: `Die Nummer ${nummer} gibt es schon bei ${getCustomerDisplayName(doppelt)} (${formatDatumCH(doppelt.rechnungsdatum)}, CHF ${formatCHF(doppelt.betrag_rappen)}).\n\nTrotzdem speichern?`,
@@ -2116,7 +2074,7 @@
             };
 
             try {
-                const customerLink = await ensureCustomerForDebitor(payload);
+                const customerLink = await kundeSicherstellen(payload, adressenDaten, document.getElementById('debitorKundeId').value);
                 const finalPayload = { ...payload, ...customerLink };
                 if (bearbeitungsDebitorId) {
                     await aendern('debitoren', bearbeitungsDebitorId, finalPayload);
@@ -2749,16 +2707,11 @@
             const email = emailInput.value.trim();
             const telefon = document.getElementById('fwTelefon').value.trim();
 
-            if (!datum_von || !datum_bis || !name) {
-                return showToast('Bitte fülle mindestens Datum von, Datum bis und den Namen aus.', 'warning');
-            }
+            const fehler = pruefeAufenthalt({ datum_von, datum_bis, name });
+            if (fehler) return showToast(fehler, 'warning');
 
             if (email && !emailInput.checkValidity()) {
                 return showToast('Bitte gib eine gültige E-Mail Adresse ein.', 'warning');
-            }
-
-            if (datum_bis < datum_von) {
-                return showToast('"Datum bis" darf nicht vor "Datum von" liegen.', 'warning');
             }
 
             // Beträge: leer = 0, sonst gültige positive Zahl (Punkt oder Komma)

@@ -421,6 +421,7 @@
         import { objekte, unterobjekte, kontenplan, ERSTES_JAHR, initJahresAuswahl } from "./js/config.js";
         import { kontoMap, teileBuchungen, filtereMarkierte, berechneAbschluss } from "./js/abschluss.js";
         import { ARCHIV, istArchivJahr, archivJahre, baueArchivJahr, beschreibeErsatz, ergaenzeArchivJahre } from "./js/archiv.js";
+        import { pruefeBuchung } from "./js/eintraege.js";
         import { toast, bestaetigen } from "./js/ui.js";
         import { registriereSeite, felderLesen, felderSetzen } from "./js/pwa.js";
         
@@ -885,51 +886,18 @@
                 zeigeSaveFeedback(`❌ Das Datum liegt nicht im gewählten Jahr ${year}. Bitte oben zuerst das Jahr wechseln.`, "error");
                 return;
             }
-            if(sollKonto === habenKonto) {
-                zeigeSaveFeedback("❌ Soll- und Haben-Konto dürfen nicht identisch sein.", "error");
-                return;
-            }
-
-            const betragRappen = parseRappen(b);
-            if(!Number.isFinite(betragRappen) || betragRappen === 0) {
-                zeigeSaveFeedback("❌ Der Betrag muss eine Zahl ungleich 0 sein.", "error");
-                return;
-            }
 
             const anteilInternVal = document.getElementById('anteilIntern').value;
             const anteilPrivatVal = document.getElementById('anteilPrivat').value;
             const anteilIntern = anteilInternVal.trim() ? parseRappen(anteilInternVal) : 0;
             const anteilPrivat = anteilPrivatVal.trim() ? parseRappen(anteilPrivatVal) : 0;
-            if(!Number.isFinite(anteilIntern) || !Number.isFinite(anteilPrivat) || anteilIntern < 0 || anteilPrivat < 0) {
-                zeigeSaveFeedback("❌ Die Anteile Intern/Privat müssen positive Beträge sein.", "error");
-                return;
-            }
-            if((anteilInternVal.trim() && anteilIntern === 0) || (anteilPrivatVal.trim() && anteilPrivat === 0)) {
-                zeigeSaveFeedback("❌ Ein Anteil von 0 ist nicht möglich. Bitte den Betrag eingeben, das Feld leer lassen (ganze Buchung) oder das Häkchen entfernen.", "error");
-                return;
-            }
-            // Nur ein Anteil bei zwei Markierungen wäre mehrdeutig: Gilt die andere für alles oder für den Rest?
-            const beideMarkiert = document.getElementById('nurIntern').checked && document.getElementById('privat').checked;
-            if(beideMarkiert && (anteilIntern > 0) !== (anteilPrivat > 0)) {
-                zeigeSaveFeedback("❌ Intern und Privat sind beide angekreuzt: Bitte bei beiden den Anteil eingeben, oder beide Felder leer lassen (ganze Buchung).", "error");
-                document.getElementById(anteilIntern > 0 ? 'anteilPrivat' : 'anteilIntern').focus();
-                return;
-            }
-            if((anteilIntern > 0 || anteilPrivat > 0) && betragRappen < 0) {
-                zeigeSaveFeedback("❌ Teilbeträge Intern/Privat sind nur bei positiven Beträgen möglich.", "error");
-                return;
-            }
-            if(anteilIntern + anteilPrivat > betragRappen && (anteilIntern > 0 || anteilPrivat > 0)) {
-                zeigeSaveFeedback("❌ Anteil Intern und Anteil Privat zusammen dürfen nicht grösser als der Betrag sein.", "error");
-                return;
-            }
 
             const data = { 
                 datum_eingabe: d, 
                 objekt: document.getElementById('objekt').value, 
                 unterobjekt: getAktivesUnterobjekt(),
                 text: t, 
-                betrag: betragRappen, 
+                betrag: parseRappen(b), 
                 soll: sollKonto,
                 haben: habenKonto,
                 intern_only: document.getElementById('nurIntern').checked,
@@ -938,7 +906,17 @@
                 anteil_intern: anteilIntern,
                 anteil_privat: anteilPrivat
             };
-            
+            const fehler = pruefeBuchung(data);
+            if(fehler) {
+                zeigeSaveFeedback(`❌ ${fehler}`, "error");
+                if(data.intern_only && data.privat && (anteilIntern > 0) !== (anteilPrivat > 0)) document.getElementById(anteilIntern > 0 ? 'anteilPrivat' : 'anteilIntern').focus();
+                return;
+            }
+            if((anteilInternVal.trim() && anteilIntern === 0) || (anteilPrivatVal.trim() && anteilPrivat === 0)) {
+                zeigeSaveFeedback("❌ Ein Anteil von 0 ist nicht möglich. Bitte den Betrag eingeben, das Feld leer lassen (ganze Buchung) oder das Häkchen entfernen.", "error");
+                return;
+            }
+
             setSessionBuchungsdatum(d);
 
             btn.disabled = true;

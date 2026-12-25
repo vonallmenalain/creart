@@ -2,13 +2,14 @@
 //
 // Der Zugang zur KI steht nur hier, nie im Browser. Der Server legt fest, was die KI darf: Auftrag,
 // Werkzeuge, Modell und Kosten. Der Browser schickt das Gespräch und führt die Werkzeuge aus, weil nur
-// er die Daten der Buchhaltung hat (js/ki-werkzeuge.js). Eine Frage braucht deshalb mehrere Aufrufe:
-// Jeder dauert höchstens so lange, wie Netlify erlaubt.
+// er die Daten der Buchhaltung hat (js/ki-werkzeuge.js, js/ki-vorschlaege.js). Eine Frage braucht deshalb
+// mehrere Aufrufe: Jeder dauert höchstens so lange, wie Netlify erlaubt.
 //
-// Ablage im Speicher:  verbrauch/<Monat>  Kosten in Mikro-Dollar, gesamt und je Tag und Konto
+// Ablage im Speicher:  verbrauch/<Monat>  Kosten in Mikro-Dollar
 //                      aus                Grund, weshalb die KI zuletzt nicht verfügbar war
 // Gespräche speichert der Server nicht.
 import { APIError } from '@anthropic-ai/sdk';
+import { VORSCHLAG_WERKZEUGE } from '../js/ki-vorschlaege.js';
 import { WERKZEUGE } from '../js/ki-werkzeuge.js';
 import { ANLEITUNG } from './ki-anleitung.mjs';
 import { Fehler, erstelleAendere, fehlerAntwort, jsonAntwort, leseAnfrage, verlangeKonto } from './gemeinsam.mjs';
@@ -105,56 +106,44 @@ const anfrage = ({ nachrichten, runden }) => ({
     output_config: { effort: 'medium' },
     cache_control: { type: 'ephemeral' },
     system: [{ type: 'text', text: ANLEITUNG, cache_control: { type: 'ephemeral' } }],
-    tools: WERKZEUGE.map(w => ({ ...w, eager_input_streaming: true })),
+    tools: [...WERKZEUGE, ...VORSCHLAG_WERKZEUGE].map(w => ({ ...w, eager_input_streaming: true })),
     ...(runden >= MAX_RUNDEN ? { tool_choice: { type: 'none' } } : {}),
     messages: nachrichten
 });
 
-const tagInZuerich = (ms) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Zurich' }).format(ms);
+const monatInZuerich = (ms) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Zurich' }).format(ms).slice(0, 7);
 
-// Grenzen in Dollar aus den Netlify-Umgebungsvariablen KI_LIMIT_MONAT (ganze App) und KI_LIMIT_TAG (pro Konto).
-export function leseGrenzen(env = process.env) {
-    const zahl = (wert, ohne) => (/^\d+(\.\d+)?$/.test(String(wert ?? '').trim()) ? Number(wert) : ohne);
-    return { monat: zahl(env.KI_LIMIT_MONAT, 50), tag: zahl(env.KI_LIMIT_TAG, 5) };
+// Monatliche Grenze in Dollar aus der Netlify-Umgebungsvariable KI_LIMIT_MONAT. Sie gilt für beide Konten zusammen.
+export function leseGrenze(env = process.env) {
+    const wert = String(env.KI_LIMIT_MONAT ?? '').trim();
+    return /^\d+(\.\d+)?$/.test(wert) ? Number(wert) : 100;
 }
 
 // client: Anthropic-Client oder null, wenn kein Schlüssel hinterlegt ist
-export function erstelleKi({ speicher, pruefeBesitzer, client, grenzen, jetzt = () => Date.now(), zeitlimitMs = ZEITLIMIT_MS }) {
+export function erstelleKi({ speicher, pruefeBesitzer, client, grenze, jetzt = () => Date.now(), zeitlimitMs = ZEITLIMIT_MS }) {
     const aendere = erstelleAendere(speicher);
-    const mikro = { monat: grenzen.monat * 1e6, tag: grenzen.tag * 1e6 };
+    const hoechstens = grenze * 1e6;
 
     // ---------- Verbrauch ----------
 
-    const stelle = (uid) => { const tag = tagInZuerich(jetzt()); return { schluessel: `verbrauch/${tag.slice(0, 7)}`, tag, uid }; };
-    const verbrauch = (stand, { tag, uid }) => ({ monat: stand?.monat || 0, tag: stand?.tage?.[tag]?.[uid] || 0 });
-    const buche = (stand, { tag, uid }, betrag) => ({
-        monat: Math.max(0, (stand?.monat || 0) + betrag),
-        tage: { ...stand?.tage, [tag]: { ...stand?.tage?.[tag], [uid]: Math.max(0, (stand?.tage?.[tag]?.[uid] || 0) + betrag) } }
-    });
-    // Anteil an den Grenzen für die Anzeige.
-    const anzeige = (v) => {
-        const anteil = (wert, grenze) => (grenze > 0 ? Math.min(100, Math.round((wert / grenze) * 100)) : 100);
-        return {
-            monat: { dollar: v.monat / 1e6, grenze: grenzen.monat, prozent: anteil(v.monat, mikro.monat) },
-            tag: { dollar: v.tag / 1e6, grenze: grenzen.tag, prozent: anteil(v.tag, mikro.tag) }
-        };
-    };
+    const schluesselJetzt = () => `verbrauch/${monatInZuerich(jetzt())}`;
+    const buche = (stand, betrag) => ({ monat: Math.max(0, (stand?.monat || 0) + betrag) });
+    // Anteil am Monatslimit für die Anzeige, mit einer Nachkommastelle.
+    const anzeige = (stand) => ({ prozent: hoechstens > 0 ? Math.min(100, Math.ceil(((stand?.monat || 0) / hoechstens) * 1000) / 10) : 100 });
 
     // Reserviert vor dem Aufruf die höchstmöglichen Kosten und verrechnet nachher die wirklichen. Bricht ein
     // Aufruf ab, bleibt die Reservation stehen: Die Zählung ist dann eher zu hoch, die Grenze hält immer.
-    async function reserviere(uid, betrag) {
-        const wo = stelle(uid);
-        await aendere(wo.schluessel, (stand) => {
-            const v = verbrauch(stand, wo);
-            if (v.monat + betrag > mikro.monat) throw new Fehler(429, 'Das Monatslimit für KI-Fragen ist erreicht. Im nächsten Monat geht es weiter.', 'grenze');
-            if (v.tag + betrag > mikro.tag) throw new Fehler(429, 'Dein Tageslimit für KI-Fragen ist erreicht. Morgen geht es weiter.', 'grenze');
-            return { neu: buche(stand, wo, betrag) };
+    async function reserviere(betrag) {
+        const schluessel = schluesselJetzt();
+        await aendere(schluessel, (stand) => {
+            if ((stand?.monat || 0) + betrag > hoechstens) throw new Fehler(429, 'Das Monatslimit für die KI ist erreicht. Im nächsten Monat geht es weiter.', 'grenze');
+            return { neu: buche(stand, betrag) };
         });
-        return { wo, betrag };
+        return { schluessel, betrag };
     }
-    const rechneAb = ({ wo, betrag }, kosten) => aendere(wo.schluessel, (stand) => {
-        const neu = kosten === null ? stand : buche(stand, wo, kosten - betrag);
-        return { neu, ergebnis: anzeige(verbrauch(neu, wo)) };
+    const rechneAb = ({ schluessel, betrag }, kosten) => aendere(schluessel, (stand) => {
+        const neu = kosten === null ? stand : buche(stand, kosten - betrag);
+        return { neu, ergebnis: anzeige(neu) };
     });
 
     // ---------- Deaktiviert? ----------
@@ -167,8 +156,8 @@ export function erstelleKi({ speicher, pruefeBesitzer, client, grenzen, jetzt = 
     }
 
     // Kleinstmögliche Anfrage: Ist die KI wieder verfügbar?
-    async function pruefeZugang(uid) {
-        const reservation = await reserviere(uid, 2000);
+    async function pruefeZugang() {
+        const reservation = await reserviere(2000);
         try {
             const m = await client.beta.messages.create(
                 { model: MODELL, max_tokens: 16, output_config: { effort: 'low' }, messages: [{ role: 'user', content: 'Antworte nur mit OK.' }] },
@@ -185,12 +174,11 @@ export function erstelleKi({ speicher, pruefeBesitzer, client, grenzen, jetzt = 
         }
     }
 
-    async function status(daten, konto) {
-        const wo = stelle(konto.uid);
-        const stand = anzeige(verbrauch(await speicher.get(wo.schluessel, { type: 'json' }), wo));
+    async function status(daten) {
+        const stand = anzeige(await speicher.get(schluesselJetzt(), { type: 'json' }));
         if (!client) return { aus: ausAngaben({ grund: 'schluessel' }), verbrauch: stand };
         let aus = await speicher.get('aus', { type: 'json' });
-        if (aus && (daten.nochmals === true || jetzt() - aus.seit > NEU_PRUEFEN_MS)) aus = await pruefeZugang(konto.uid);
+        if (aus && (daten.nochmals === true || jetzt() - aus.seit > NEU_PRUEFEN_MS)) aus = await pruefeZugang();
         return { aus: aus ? ausAngaben(aus) : null, verbrauch: stand };
     }
 
@@ -201,12 +189,12 @@ export function erstelleKi({ speicher, pruefeBesitzer, client, grenzen, jetzt = 
     //   { art: 'puls' }                                    die KI denkt nach
     //   { art: 'fertig', inhalt, ende, verbrauch }         ganze Antwort und Grund des Endes
     //   { art: 'fehler', fehler, grund, aus? }             grund wie "art" bei den übrigen Fehlern
-    async function fragen(daten, konto) {
+    async function fragen(daten) {
         const gespraech = pruefeGespraech(daten.nachrichten);
         if (!client) return jsonAntwort({ fehler: GRUENDE.schluessel, art: 'aus', aus: ausAngaben({ grund: 'schluessel' }) }, 503);
         const auftrag = anfrage(gespraech);
         // Ein Token entspricht mindestens gut zwei Zeichen.
-        const reservation = await reserviere(konto.uid, Math.ceil((JSON.stringify(auftrag).length / 2.2) * PREIS.cacheSchreiben + MAX_AUSGABE * PREIS.ausgabe));
+        const reservation = await reserviere(Math.ceil((JSON.stringify(auftrag).length / 2.2) * PREIS.cacheSchreiben + MAX_AUSGABE * PREIS.ausgabe));
 
         const abbruch = new AbortController();
         const zeitlimit = AbortSignal.timeout(zeitlimitMs);
@@ -245,9 +233,9 @@ export function erstelleKi({ speicher, pruefeBesitzer, client, grenzen, jetzt = 
     return async function bearbeite(req) {
         try {
             const daten = await leseAnfrage(req, MAX_BYTES, 'Das Gespräch ist zu lang geworden. Bitte ein neues beginnen.');
-            const konto = await verlangeKonto(req, pruefeBesitzer);
-            if (daten?.aktion === 'status') return jsonAntwort(await status(daten, konto));
-            if (daten?.aktion === 'fragen') return await fragen(daten, konto);
+            await verlangeKonto(req, pruefeBesitzer);
+            if (daten?.aktion === 'status') return jsonAntwort(await status(daten));
+            if (daten?.aktion === 'fragen') return await fragen(daten);
             throw new Fehler(400, 'Unbekannte Aktion.');
         } catch (e) {
             return fehlerAntwort(e);

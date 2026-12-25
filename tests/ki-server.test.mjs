@@ -1,15 +1,17 @@
 import test, { before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import Anthropic from '@anthropic-ai/sdk';
-import { bereinige, erstelleKi, kostenVon, leseGrenzen, pruefeGespraech } from '../server/ki.mjs';
+import { bereinige, erstelleKi, kostenVon, leseGrenze, pruefeGespraech } from '../server/ki.mjs';
 import { ANLEITUNG } from '../server/ki-anleitung.mjs';
 import { kontenplan } from '../js/config.js';
+import { VORSCHLAG_WERKZEUGE } from '../js/ki-vorschlaege.js';
+import { WERKZEUGE } from '../js/ki-werkzeuge.js';
 import { starteSpeicher } from './hilfe/speicher.mjs';
 import { starteNachbau, denken, schreiben, werkzeug } from './hilfe/ki-nachbau.mjs';
 
 let ablage, api, zeit, ki;
 const baue = (extra = {}) => erstelleKi({
-    speicher: ablage.speicher, jetzt: () => zeit, grenzen: { monat: 50, tag: 5 },
+    speicher: ablage.speicher, jetzt: () => zeit, grenze: 10,
     client: new Anthropic({ apiKey: 'test', authToken: null, baseURL: api.adresse, maxRetries: 0 }),
     pruefeBesitzer: async (t) => { if (!['a', 'b'].includes(t)) throw new Error('nein'); return { uid: `konto-${t}`, email: 'ich@example.com' }; }, ...extra
 });
@@ -48,7 +50,8 @@ test('Antwort kommt stückweise und vollständig; der Server bestimmt Auftrag, W
 
     const [a] = api.anfragen;
     assert.equal(a.system[0].text, ANLEITUNG);
-    assert.equal(a.tools.length, 5);
+    assert.deepEqual(a.tools.map(w => w.name), [...WERKZEUGE, ...VORSCHLAG_WERKZEUGE].map(w => w.name));
+    assert.equal(new Set(a.tools.map(w => w.name)).size, 12);
     assert.notEqual(a.model, 'fremd');
     assert.equal(a.tool_choice, undefined);
     assert.equal(a.kopf.authorization, 'Bearer test');
@@ -103,32 +106,38 @@ test('nach einem Wechsel zum Ersatzmodell fallen angefangene Teile weg', () => {
     assert.equal(bereinige([denken, werkzeug('x', {})]).length, 2);
 });
 
-test('Verbrauch: wirkliche Kosten je Tag und Konto, Grenze pro Tag und Monat', async () => {
+const verbraucht = async () => (await ablage.speicher.get('verbrauch/2026-12', { type: 'json' }))?.monat ?? 0;
+
+test('Verbrauch: wirkliche Kosten beider Konten, Anzeige in Prozent, Grenze pro Monat', async () => {
     const teuer = { inhalt: [schreiben('ok')], verbrauch: { input_tokens: 0, output_tokens: 245000 } };   // 4.90 Dollar
-    api.antworten.push({ inhalt: [schreiben('ok')] }, teuer);
-    const erste = await frag();
-    assert.equal(erste.verbrauch.tag.dollar, 0.006);
-    assert.equal((await frag()).verbrauch.tag.dollar, 4.906);
-    assert.equal((await status()).verbrauch.monat.dollar, 4.906);
-    assert.equal((await status({}, 'b')).verbrauch.tag.dollar, 0);
+    api.antworten.push({ inhalt: [schreiben('ok')] }, teuer, teuer);
+    assert.deepEqual((await status()).verbrauch, { prozent: 0 });
+    assert.deepEqual((await frag()).verbrauch, { prozent: 0.1 });
+    assert.equal(await verbraucht(), 6000);
+    assert.deepEqual((await frag()).verbrauch, { prozent: 49.1 });
+    assert.deepEqual((await frag([frage('x')], 'b')).verbrauch, { prozent: 98.1 });
+    assert.deepEqual((await status()).verbrauch, { prozent: 98.1 });
 
-    const zuviel = async () => { api.antworten.push(teuer); await frag(); return frag(); };
-    zeit = Date.UTC(2026, 11, 24, 23, 30);   // in Zürich schon der 25.
-    const gesperrt = await zuviel();
-    assert.equal(gesperrt.status, 429);
-    assert.equal(gesperrt.art, 'grenze');
-    assert.match(gesperrt.fehler, /Tageslimit/);
-    assert.equal((await status()).verbrauch.tag.prozent, 98);
-
-    ki = baue({ grenzen: { monat: 9, tag: 5 } });
-    assert.match((await frag([frage('x')], 'b')).fehler, /Monatslimit/);
-    zeit = Date.UTC(2027, 0, 1, 10);
+    const gesperrt = await frag();
+    assert.deepEqual([gesperrt.status, gesperrt.art], [429, 'grenze']);
+    assert.match(gesperrt.fehler, /Monatslimit/);
+    zeit = Date.UTC(2026, 11, 31, 22, 30);
+    assert.equal((await frag()).status, 429, 'in Zürich noch Dezember');
+    zeit = Date.UTC(2026, 11, 31, 23, 30);
     api.antworten.push({ inhalt: [schreiben('ok')] });
-    assert.equal((await frag([frage('x')], 'b')).art, 'fertig');
+    assert.equal((await frag()).art, 'fertig', 'in Zürich schon Januar');
+});
+
+test('Verbrauch: der bisherige Stand mit Tagen und Konten zählt weiter', async () => {
+    await ablage.speicher.setJSON('verbrauch/2026-12', { monat: 2e6, tage: { '2026-12-24': { 'konto-a': 2e6 } } });
+    api.antworten.push({ inhalt: [schreiben('ok')] });
+    assert.deepEqual((await status()).verbrauch, { prozent: 20 });
+    assert.deepEqual((await frag()).verbrauch, { prozent: 20.1 });
+    assert.deepEqual(await ablage.speicher.get('verbrauch/2026-12', { type: 'json' }), { monat: 2006000 });
 });
 
 test('gleichzeitige Fragen kommen nicht über die Grenze', async () => {
-    ki = baue({ grenzen: { monat: 50, tag: 0.5 } });
+    ki = baue({ grenze: 0.5 });
     for (let i = 0; i < 6; i++) api.antworten.push({ inhalt: [schreiben('ok')] });
     const antworten = await Promise.all(Array.from({ length: 6 }, () => frag()));
     const gesperrt = antworten.filter(a => a.art === 'grenze').length;
@@ -162,7 +171,7 @@ test('deaktiviert: gesperrter Schlüssel, kein Guthaben, Limit beim Anbieter', a
         const s = await status();
         assert.equal(s.aus.grund, grund);
         assert.equal(s.aus.meldung, fehler.message);
-        assert.equal(s.verbrauch.tag.dollar, 0, 'abgelehnte Fragen kosten nichts');
+        assert.equal(await verbraucht(), 0, 'abgelehnte Fragen kosten nichts');
     }
 });
 
@@ -207,20 +216,18 @@ test('zu langsam oder abgebrochen: klare Meldung, die Reservation zählt', async
     const a = await frag();
     assert.equal(a.grund, 'spaeter');
     assert.match(a.fehler, /zu lange/);
-    const danach = (await status()).verbrauch.tag.dollar;
-    assert.ok(danach > 0.16, String(danach));
+    const danach = await verbraucht();
+    assert.ok(danach > 160000, String(danach));
 
     ki = baue();
     api.antworten.push({ haengt: true });
     const res = await post({ aktion: 'fragen', nachrichten: [frage('x')] });
     await res.body.cancel();
-    assert.ok((await status()).verbrauch.tag.dollar > danach);
+    assert.ok(await verbraucht() > danach);
 });
 
-test('Grenzen aus den Umgebungsvariablen', () => {
-    assert.deepEqual(leseGrenzen({}), { monat: 50, tag: 5 });
-    assert.deepEqual(leseGrenzen({ KI_LIMIT_MONAT: '20', KI_LIMIT_TAG: ' 1.5 ' }), { monat: 20, tag: 1.5 });
-    assert.deepEqual(leseGrenzen({ KI_LIMIT_MONAT: 'viel', KI_LIMIT_TAG: '-1' }), { monat: 50, tag: 5 });
+test('Monatslimit aus der Umgebungsvariable, sonst 100 Dollar', () => {
+    assert.deepEqual([{}, { KI_LIMIT_MONAT: ' 20.5 ' }, { KI_LIMIT_MONAT: '0' }, { KI_LIMIT_MONAT: 'viel' }, { KI_LIMIT_MONAT: '-1' }].map(leseGrenze), [100, 20.5, 0, 100, 100]);
 });
 
 test('Anleitung: ganzer Kontenplan, Schweizer Schreibweise', () => {

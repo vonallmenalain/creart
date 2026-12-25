@@ -1,5 +1,6 @@
 /* Seite "KI Fragen" (ki.html) */
 .ki { max-width: 860px; margin: 0 auto; }
+.ki [hidden] { display: none; }
 .nur-vorlesen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .ki-hinweis { margin-top: 20px; }
@@ -25,16 +26,43 @@
 .ki-antwort th.right, .ki-antwort td.right, .ki-antwort td.datum { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ki-stand { display: flex; align-items: center; gap: 10px; color: var(--text-muted); font-size: var(--fs-sm); }
 .ki-text:not(:empty) + .ki-stand:not([hidden]) { margin-top: 12px; }
-.ki-stand[hidden] { display: none; }
 .ki-stand.denkt::before { content: ''; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--link); animation: ki-puls 1.2s ease-in-out infinite; }
 .ki-fehler { color: var(--danger); }
 @keyframes ki-puls { 50% { opacity: 0.25; } }
-@media (prefers-reduced-motion: reduce) { .ki-stand.denkt::before { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ki-stand.denkt::before, .ki-mikrofon.aktiv { animation: none; } }
+
+/* Karte mit vorbereiteten Einträgen */
+.ki-karte { margin-top: 14px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-muted); }
+.ki-antwort .ki-karte h3 { margin: 0 0 4px; font-size: 1rem; }
+.ki-antwort .ki-karte ul { margin: 0; padding: 0; list-style: none; }
+.ki-eintrag { padding: 12px 0; border-top: 1px solid var(--border); }
+.ki-eintrag:first-child { border-top: 0; }
+.ki-eintrag-zeile { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.ki-nr { color: var(--text-muted); font-size: var(--fs-sm); }
+.ki-weg { margin-left: auto; width: 36px; height: 36px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); font-size: 1rem; cursor: pointer; }
+.ki-weg:hover { background: var(--danger-bg); color: var(--danger); }
+.ki-eintrag-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; margin: 4px 0 6px; }
+.ki-betrag { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ki-eintrag dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 2px 20px; margin: 0; font-size: var(--fs-sm); }
+.ki-eintrag dl > div { display: flex; gap: 8px; }
+.ki-eintrag dl > .breit { grid-column: 1 / -1; }
+.ki-eintrag dt { flex: none; min-width: 92px; color: var(--text-muted); }
+.ki-eintrag dd { margin: 0; min-width: 0; }
+.ki-eintrag s { color: var(--text-muted); }
+.ki-eintrag.erledigt .ki-eintrag-kopf, .ki-eintrag.erledigt dl { opacity: 0.65; }
+.ki-antwort .ki-achtung { margin: 8px 0 0; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--warning-bg); color: var(--warning); font-size: var(--fs-sm); line-height: 1.45; }
+.ki-antwort .ki-eintrag .ki-fehler { margin: 8px 0 0; font-size: var(--fs-sm); }
+.ki-karte-fuss { display: flex; flex-wrap: wrap; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border); }
+.ki-karte-fuss .btn { min-height: 44px; }
 
 .ki-unten { position: sticky; bottom: 0; z-index: 5; margin-top: 20px; padding: 12px 0 calc(8px + env(safe-area-inset-bottom)); background: linear-gradient(to bottom, transparent, var(--bg) 14px); }
 .ki-form { display: flex; align-items: flex-end; gap: 10px; }
 .ki-form textarea { flex: 1; min-width: 0; min-height: 46px; max-height: 180px; padding: 11px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: #fff; color: inherit; line-height: 1.45; resize: none; field-sizing: content; }
 .ki-form .btn { min-height: 46px; min-width: 92px; }
+.ki-mikrofon { flex: none; display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: #fff; color: var(--secondary); cursor: pointer; }
+.ki-mikrofon:hover { border-color: var(--primary); color: var(--primary); }
+.ki-mikrofon.aktiv { border-color: var(--danger); background: var(--danger); color: #fff; animation: ki-puls 1.6s ease-in-out infinite; }
+.ki-diktat { margin: 8px 0 0; }
 .ki-fuss { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 34px; margin-top: 6px; }
 .ki-vorsicht { margin: 0 0 8px; }
 
@@ -44,4 +72,9 @@
     .ki-antwort { padding: 14px; }
     .ki-antwort th, .ki-antwort td { padding-left: 6px; padding-right: 6px; }
     .ki-antwort table { width: 100%; }
+    .ki-karte { padding: 12px; }
+    .ki-eintrag dl { grid-template-columns: 1fr; }
+    .ki-karte-fuss [data-speichern] { flex: 1; }
+    .ki-form { gap: 8px; }
+    .ki-form .btn { min-width: 76px; padding-left: 12px; padding-right: 12px; }
 }
