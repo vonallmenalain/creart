@@ -115,12 +115,14 @@ const BEREICHE = {
             return '';
         },
         pruefe: (d, { neu }) => pruefeDebitor(d) || (neu && !d.nachname && !d.vorname ? 'Der Name der Kundin oder des Kunden fehlt.' : ''),
-        hinweise(d, { daten, neu }, id) {
+        hinweise(d, { daten, neu, heute, gegeben }, id) {
             const doppelt = d.nummer && mitNummer(daten.debitoren, d.nummer, id);
             const gleicherName = neu && !d.kunde_id && daten.kunden_adressen.find(k => gleicheWorte(kundenName(k), kundenName(d)));
             return [
                 doppelt && `Die Rechnungsnummer ${d.nummer} gibt es schon bei ${kundenName(doppelt)} (${formatDatumCH(doppelt.rechnungsdatum)}, CHF ${formatCHF(doppelt.betrag_rappen)}).`,
                 neu && !d.kunde_id && `Neuer Kunde: ${kundenName(d)} wird beim Speichern in der Adressliste angelegt.`,
+                gegeben?.bezahlt_am && d.bezahlt_am > heute && `Der Tag der Zahlung (${formatDatumCH(d.bezahlt_am)}) liegt in der Zukunft.`,
+                gegeben?.bezahlt_am && d.bezahlt_am < d.rechnungsdatum && `Die Zahlung (${formatDatumCH(d.bezahlt_am)}) liegt vor dem Rechnungsdatum (${formatDatumCH(d.rechnungsdatum)}). Gehört sie zu dieser Rechnung?`,
                 gleicherName && `Diesen Namen gibt es schon in der Adressliste: ${[gleicherName.kundennummer, kundenName(gleicherName), gleicherName.ort].filter(Boolean).join(', ')}.`
             ].filter(Boolean);
         }
@@ -340,7 +342,7 @@ function bereiteEintragVor(b, e, umgebung) {
     if (fehler) throw new Ungueltig(fehler);
     const geaendert = neu ? feldNamen(b) : feldNamen(b).filter(f => !gleich(d[f], vorher[f]));
     if (geaendert.length === 0) throw new Ungueltig('Damit ändert sich nichts am Eintrag.');
-    return { vorschlag: { aktion: neu ? 'neu' : 'aendern', id, vorher, daten: nurFelder(d, geaendert), hinweise: b.hinweise(d, umfeld, id) } };
+    return { vorschlag: { aktion: neu ? 'neu' : 'aendern', id, vorher, daten: nurFelder(d, geaendert), hinweise: b.hinweise(d, { ...umfeld, gegeben }, id) } };
 }
 
 // Wie «Duplikate prüfen» in der Adressliste: Leere Felder kommen von den doppelten Einträgen, Infofelder werden aneinandergehängt.
@@ -426,13 +428,15 @@ function kurz(v) {
 export function beschreibeVorschlag(v) {
     const b = BEREICHE[v.bereich];
     const d = stand(v), mitAlt = ['aendern', 'setzen', 'zusammenfuehren'].includes(v.aktion);
+    // Ändert der Betrag selbst, steht er mit altem und neuem Wert bei den Angaben.
+    const betrag = b.betrag && !(v.aktion === 'aendern' && b.betrag(d) !== b.betrag(v.vorher)) ? formatCHF(b.betrag(d)) : '';
     const angaben = b.felder
         .filter(f => (mitAlt ? !gleich(d[f.feld], v.vorher[f.feld]) : !b.imKopf.includes(f.feld) && !gleich(d[f.feld], b.leer[f.feld])))
         .map(f => ({ name: f.name, wert: zeige(f, d[f.feld]) || 'leer', ...(mitAlt ? { alt: zeige(f, v.vorher[f.feld]) || 'leer' } : {}) }));
     if (v.doppelte) angaben.push(...v.doppelte.map(k => ({ name: 'Wird gelöscht', wert: [kundenName(k), k.strasse, [k.plz, k.ort].filter(Boolean).join(' ')].filter(Boolean).join(', ') })));
     return {
         titel: `${b.einzahl} ${AKTION_NAME[v.aktion]}`, kopf: b.kopf(mitAlt ? v.vorher : d),
-        betrag: b.betrag && v.aktion !== 'aendern' ? formatCHF(b.betrag(d)) : '', angaben, hinweise: v.hinweise
+        betrag, angaben, hinweise: v.hinweise
     };
 }
 

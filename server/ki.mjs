@@ -7,8 +7,10 @@
 //
 // Ablage im Speicher:  verbrauch/<Monat>  Kosten in Mikro-Dollar
 //                      aus                Grund, weshalb die KI zuletzt nicht verfügbar war
-// Gespräche speichert der Server nicht.
+// Gespräche und hochgeladene Dateien speichert der Server nicht.
+import { createHash } from 'node:crypto';
 import { APIError } from '@anthropic-ai/sdk';
+import { GRENZEN } from '../js/ki-dateien.js';
 import { VORSCHLAG_WERKZEUGE } from '../js/ki-vorschlaege.js';
 import { WERKZEUGE } from '../js/ki-werkzeuge.js';
 import { ANLEITUNG } from './ki-anleitung.mjs';
@@ -21,7 +23,10 @@ const PREIS = { eingabe: 4, ausgabe: 20, cacheSchreiben: 5, cacheLesen: 0.2 };
 const PREIS_ERSATZ = { eingabe: 5, ausgabe: 25, cacheSchreiben: 6.25, cacheLesen: 0.5 };
 const MAX_AUSGABE = 8000;
 
-const MAX_BYTES = 400 * 1024;            // ganzes Gespräch mit allen Ergebnissen
+const MAX_BYTES = 5 * 1024 * 1024;       // ganze Anfrage. Netlify nimmt höchstens 6 MB an.
+const MAX_TEXT = 400 * 1024;             // Gespräch mit allen Ergebnissen, ohne Bilder und PDF
+const BILD_TOKENS = 4900;                // höchstens, siehe js/ki-dateien.js
+const MAX_PDF_TOKENS = 150000;           // alle PDF eines Gesprächs, etwa 40 Seiten
 const MAX_FRAGE = 4000;                  // Zeichen
 const MAX_RUNDEN = 8;                    // Abfragen pro Frage, danach muss die KI antworten
 const ZEITLIMIT_MS = 52 * 1000;          // Netlify bricht nach 60 Sekunden ab
@@ -65,9 +70,21 @@ export function bereinige(inhalt) {
 }
 
 const istText = (wert, max) => typeof wert === 'string' && wert.trim() !== '' && wert.length <= max;
+const istBase64 = (wert, anfang) => typeof wert === 'string' && wert.startsWith(anfang) && /^[A-Za-z0-9+/]+={0,2}$/.test(wert);
+const istPdf = (b) => b.source?.media_type === 'application/pdf';
 
-// Das Gespräch kommt aus dem Browser. Seine Teile werden neu aufgebaut, damit nur Text und Ergebnisse
-// von Werkzeugen darin stehen. Antworten der KI bleiben unverändert, sonst lehnt der Anbieter sie ab.
+// Eine hochgeladene Datei, wie js/ki-dateien.js sie aufbereitet, sonst null.
+function pruefeDatei(b) {
+    const q = b?.source, titel = { title: String(b?.title || 'Datei').slice(0, 200) };
+    if (b?.type === 'image' && q?.media_type === 'image/jpeg' && istBase64(q.data, '/9j/')) return { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: q.data } };
+    if (b?.type === 'document' && q?.media_type === 'application/pdf' && istBase64(q.data, 'JVBERi')) return { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: q.data }, ...titel };
+    if (b?.type === 'document' && q?.type === 'text' && istText(q.data, GRENZEN.text)) return { type: 'document', source: { type: 'text', media_type: 'text/plain', data: q.data }, ...titel };
+    return null;
+}
+const laengeOhneDateien = (wert) => JSON.stringify(wert, (_, w) => (w?.type === 'base64' ? undefined : w)).length;
+
+// Das Gespräch kommt aus dem Browser. Seine Teile werden neu aufgebaut, damit nur Text, Dateien und
+// Ergebnisse von Werkzeugen darin stehen. Antworten der KI bleiben unverändert, sonst lehnt der Anbieter sie ab.
 export function pruefeGespraech(roh) {
     const ungueltig = () => new Fehler(400, 'Das Gespräch ist ungültig. Bitte ein neues beginnen.', 'neu');
     if (!Array.isArray(roh) || roh.length === 0 || roh.length > 400 || roh[0]?.role !== 'user' || roh.at(-1)?.role !== 'user') throw ungueltig();
@@ -83,16 +100,21 @@ export function pruefeGespraech(roh) {
         return {
             role: 'user',
             content: n.content.map(b => {
-                if (ergebnisse && istText(b.tool_use_id, 200) && istText(b.content, MAX_BYTES)) {
+                if (ergebnisse && istText(b.tool_use_id, 200) && istText(b.content, MAX_TEXT)) {
                     return { type: 'tool_result', tool_use_id: b.tool_use_id, content: b.content, ...(b.is_error === true ? { is_error: true } : {}) };
                 }
                 if (!ergebnisse && b?.type === 'text' && istText(b.text, MAX_FRAGE)) return { type: 'text', text: b.text };
+                const datei = ergebnisse ? null : pruefeDatei(b);
+                if (datei) return datei;
                 throw ungueltig();
             })
         };
     });
     if (runden > MAX_RUNDEN) throw ungueltig();
-    return { nachrichten, runden };
+    const dateien = nachrichten.filter(n => n.role === 'user').flatMap(n => n.content).filter(b => ['image', 'document'].includes(b.type));
+    if (laengeOhneDateien(nachrichten) > MAX_TEXT) throw new Fehler(413, 'Das Gespräch ist zu lang geworden. Bitte ein neues beginnen.', 'neu');
+    if (dateien.filter(b => b.type === 'image').length > GRENZEN.bilder) throw new Fehler(413, 'Das Gespräch enthält zu viele Bilder. Bitte ein neues beginnen.', 'neu');
+    return { nachrichten, runden, dateien };
 }
 
 const anfrage = ({ nachrichten, runden }) => ({
@@ -117,6 +139,19 @@ const monatInZuerich = (ms) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Eur
 export function leseGrenze(env = process.env) {
     const wert = String(env.KI_LIMIT_MONAT ?? '').trim();
     return /^\d+(\.\d+)?$/.test(wert) ? Number(wert) : 100;
+}
+
+// Wie viele Tokens eine PDF-Datei braucht, weiss nur der Anbieter; das Zählen ist gratis. Dieselbe Datei
+// geht bei jeder Runde eines Gesprächs mit, deshalb merkt sich der Server das Ergebnis.
+const gezaehlt = new Map();
+async function zaehlePdf(client, pdf, signal) {
+    const schluessel = createHash('sha256').update(pdf.source.data).digest('hex');
+    if (!gezaehlt.has(schluessel)) {
+        const { input_tokens } = await client.messages.countTokens({ model: MODELL, messages: [{ role: 'user', content: [{ type: 'document', source: pdf.source }, { type: 'text', text: 'PDF' }] }] }, { signal });
+        if (gezaehlt.size > 200) gezaehlt.clear();
+        gezaehlt.set(schluessel, input_tokens);
+    }
+    return gezaehlt.get(schluessel);
 }
 
 // client: Anthropic-Client oder null, wenn kein Schlüssel hinterlegt ist
@@ -192,12 +227,34 @@ export function erstelleKi({ speicher, pruefeBesitzer, client, grenze, jetzt = (
     async function fragen(daten) {
         const gespraech = pruefeGespraech(daten.nachrichten);
         if (!client) return jsonAntwort({ fehler: GRUENDE.schluessel, art: 'aus', aus: ausAngaben({ grund: 'schluessel' }) }, 503);
-        const auftrag = anfrage(gespraech);
-        // Ein Token entspricht mindestens gut zwei Zeichen.
-        const reservation = await reserviere(Math.ceil((JSON.stringify(auftrag).length / 2.2) * PREIS.cacheSchreiben + MAX_AUSGABE * PREIS.ausgabe));
+        const auftrag = anfrage(gespraech), { dateien } = gespraech;
+        const zeitlimit = AbortSignal.timeout(zeitlimitMs);
+
+        // Was schiefgegangen ist, für die Seite: { grund, fehler, aus? }
+        async function deute(e) {
+            const grund = deuteFehler(e);
+            if (grund) return { grund: 'aus', fehler: GRUENDE[grund], aus: ausAngaben(await merkeAus(grund, e)) };
+            if (zeitlimit.aborted) return { grund: 'spaeter', fehler: 'Die Antwort hat zu lange gedauert. Bitte die Frage einfacher stellen oder aufteilen.' };
+            if (e instanceof APIError && e.status === 413) return { grund: 'neu', fehler: 'Das Gespräch ist zu lang geworden. Bitte ein neues beginnen.' };
+            if (e instanceof APIError && e.status === 400 && dateien.length) return { grund: 'datei', fehler: 'Die KI kann eine Datei nicht lesen, vielleicht ist sie geschützt oder beschädigt. Mach davon einen Screenshot und lade diesen hoch.' };
+            return { grund: 'spaeter', fehler: 'Die KI ist gerade nicht erreichbar oder überlastet. Bitte in einem Moment nochmals versuchen.' };
+        }
+
+        let pdfTokens;
+        try {
+            pdfTokens = (await Promise.all(dateien.filter(istPdf).map(b => zaehlePdf(client, b, zeitlimit)))).reduce((s, n) => s + n, 0);
+        } catch (e) {
+            console.error('PDF nicht gezählt:', e.message);
+            const { grund, ...rest } = await deute(e);
+            return jsonAntwort({ ...rest, art: grund }, 503);
+        }
+        if (pdfTokens > MAX_PDF_TOKENS) throw new Fehler(413, 'Die PDF-Dateien sind zu lang (höchstens etwa 40 Seiten). Bitte nur die nötigen Seiten hochladen.', 'datei');
+
+        // Text: Ein Token entspricht mindestens gut zwei Zeichen. Die Zählung der PDF ist eine Schätzung.
+        const tokens = laengeOhneDateien(auftrag) / 2.2 + dateien.filter(b => b.type === 'image').length * BILD_TOKENS + pdfTokens * 1.1;
+        const reservation = await reserviere(Math.ceil(tokens * PREIS.cacheSchreiben + MAX_AUSGABE * PREIS.ausgabe));
 
         const abbruch = new AbortController();
-        const zeitlimit = AbortSignal.timeout(zeitlimitMs);
         const encoder = new TextEncoder();
         const strom = new ReadableStream({
             async start(steuerung) {
@@ -213,12 +270,8 @@ export function erstelleKi({ speicher, pruefeBesitzer, client, grenze, jetzt = (
                     await speicher.delete('aus');
                 } catch (e) {
                     if (e instanceof APIError && e.status) kosten = 0;   // abgelehnt, bevor etwas geschrieben wurde
-                    const grund = deuteFehler(e);
                     if (!abbruch.signal.aborted) console.error('KI-Frage fehlgeschlagen:', e.message);
-                    schluss = grund ? { art: 'fehler', grund: 'aus', fehler: GRUENDE[grund], aus: ausAngaben(await merkeAus(grund, e)) }
-                        : zeitlimit.aborted ? { art: 'fehler', grund: 'spaeter', fehler: 'Die Antwort hat zu lange gedauert. Bitte die Frage einfacher stellen oder aufteilen.' }
-                            : e instanceof APIError && e.status === 413 ? { art: 'fehler', grund: 'neu', fehler: 'Das Gespräch ist zu lang geworden. Bitte ein neues beginnen.' }
-                                : { art: 'fehler', grund: 'spaeter', fehler: 'Die KI ist gerade nicht erreichbar oder überlastet. Bitte in einem Moment nochmals versuchen.' };
+                    schluss = { art: 'fehler', ...await deute(e) };
                 }
                 clearInterval(puls);
                 try { schluss.verbrauch = await rechneAb(reservation, kosten); } catch (e) { console.error('Verbrauch nicht verrechnet:', e.message); }

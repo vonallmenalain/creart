@@ -65,6 +65,7 @@ export const WERKZEUGE = [
             von: datum('Rechnungsdatum ab, JJJJ-MM-TT. Weglassen für alle.'), bis: datum('Rechnungsdatum bis, JJJJ-MM-TT. Weglassen für alle.'),
             status: { type: 'string', enum: ['alle', 'offen', 'bezahlt', 'gemahnt'], description: '«gemahnt»: offen und mindestens einmal gemahnt.' },
             suche: { type: 'string', description: 'Wörter aus Name, Ort, Produkten oder Rechnungsnummer.' },
+            betrag_von: { type: 'number', description: 'Mindestbetrag in CHF.' }, betrag_bis: { type: 'number', description: 'Höchstbetrag in CHF. Für einen genauen Betrag beide gleich setzen.' },
             gruppieren: gruppieren('monat', 'jahr', 'kunde', 'ort', 'status'), zeilen: ZEILEN
         }, ['status']),
     werkzeug('verkaeufe_events',
@@ -267,6 +268,8 @@ function debitoren(eingabe, daten, heute) {
     const name = (d) => `${text(d.vorname)} ${text(d.nachname)}`.trim();
     const treffer = daten.debitoren.filter(d => (eingabe.von || eingabe.bis ? inZeitraum(d.rechnungsdatum, eingabe.von, eingabe.bis) : true)
         && ({ alle: true, offen: offen(d), bezahlt: !offen(d), gemahnt: offen(d) && mahnstufeVon(d) > 0 })[eingabe.status]
+        && (eingabe.betrag_von === undefined || d.betrag_rappen >= Math.round(eingabe.betrag_von * 100))
+        && (eingabe.betrag_bis === undefined || d.betrag_rappen <= Math.round(eingabe.betrag_bis * 100))
         && (!eingabe.suche || enthaelt([name(d), d.ort, d.produkte, d.nummer].join(' '), eingabe.suche)));
     const schluessel = { kunde: name, ort: (d) => d.ort, status: (d) => d.bezahlt_status || 'Nein' }[eingabe.gruppieren] || ((d) => zeitraumGruppe(eingabe.gruppieren, text(d.rechnungsdatum)));
     const zeilen = [...treffer].sort((a, b) => text(b.rechnungsdatum).localeCompare(text(a.rechnungsdatum))).slice(0, auswahlZeilen(eingabe));

@@ -166,6 +166,21 @@ test('Debitor bezahlt und gemahnt: Datum von heute, passend zum Status', () => {
     assert.deepEqual(g.nr('V3').daten, { mahnung: '1. Mahnung gesendet\nNachtrag' });
 });
 
+test('Zahlung zu einer Rechnung: Karte zeigt den Betrag und warnt bei einem unwahrscheinlichen Tag', () => {
+    const g = gespraech();
+    const zahlung = (bezahlt_am) => { g.ruf('debitoren_vorbereiten', { aktion: 'aendern', id: 'd1', bezahlt: 'Ja', bezahlt_am }); return beschreibeVorschlag(g.vorschlaege.at(-1)); };
+    const gut = zahlung('2026-04-20');
+    assert.equal(gut.betrag, '90.00');
+    assert.deepEqual(gut.hinweise, []);
+    assert.match(zahlung('2026-03-01').hinweise.join(), /vor dem Rechnungsdatum/);
+    assert.match(zahlung('2027-04-20').hinweise.join(), /in der Zukunft/);
+    // Ein anderer Betrag steht bei den Angaben, nicht im Kopf.
+    g.ruf('debitoren_vorbereiten', { aktion: 'aendern', id: 'd1', betrag_chf: 95 });
+    const anders = beschreibeVorschlag(g.vorschlaege.at(-1));
+    assert.equal(anders.betrag, '');
+    assert.ok(anders.angaben.some(a => a.name === 'Betrag' && a.alt === '90.00' && a.wert === '95.00'));
+});
+
 test('Kunden: neu, ergänzen, löschen und zusammenführen', () => {
     const g = gespraech();
     assert.match(g.gut('kunden_vorbereiten', { aktion: 'neu', vorname: 'Anna', nachname: 'Beispiel', ort: 'Bern' }).vorbereitet[0].hinweise[0], /K0001/);

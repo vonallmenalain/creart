@@ -129,6 +129,8 @@ test('Debitoren, Verkäufe und Ferienwohnung', () => {
     assert.deepEqual([offen.anzahl, offen.summe_chf, offen.rechnungen[0].kunde, offen.rechnungen[0].offen_seit_tagen, offen.rechnungen[0].mahnstufe], [1, 90, 'Anna Beispiel', 237, 1]);
     assert.equal(rechne('debitoren', { status: 'alle' }).davon_offen_chf, 90);
     assert.equal(rechne('debitoren', { status: 'bezahlt', suche: 'thun' }).anzahl, 1);
+    assert.equal(rechne('debitoren', { status: 'offen', betrag_von: 90, betrag_bis: 90 }).anzahl, 1);
+    assert.equal(rechne('debitoren', { status: 'offen', betrag_von: 90.05 }).anzahl, 0);
     assert.deepEqual(rechne('debitoren', { status: 'alle', gruppieren: 'kunde' }).gruppen.map(g => g.gruppe), ['Anna Beispiel', 'Beat Muster']);
 
     const v = rechne('verkaeufe_events', { ...jahr2026, gruppieren: 'produkt' });

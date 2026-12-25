@@ -19,7 +19,7 @@ before(async () => { ablage = await starteSpeicher(); api = await starteNachbau(
 after(async () => { await ablage.ende(); await api.ende(); });
 beforeEach(async () => {
     await ablage.leere();
-    api.anfragen.length = 0; api.antworten.length = 0;
+    api.anfragen.length = 0; api.antworten.length = 0; api.zaehlungen.length = 0; api.tokens = 3000;
     zeit = Date.UTC(2026, 11, 24, 10);
     ki = baue();
 });
@@ -84,7 +84,7 @@ test('Abfragen: Ergebnisse gehen unverändert weiter, nach acht Runden muss die 
 
 test('nur ein gültiges Gespräch wird weitergegeben', () => {
     const gut = [frage('a'), { role: 'assistant', content: [schreiben('b')] }, frage('c')];
-    assert.deepEqual(pruefeGespraech(gut), { nachrichten: gut, runden: 0 });
+    assert.deepEqual(pruefeGespraech(gut), { nachrichten: gut, runden: 0, dateien: [] });
     const mitZusatz = pruefeGespraech([{ role: 'user', content: [{ type: 'text', text: 'a', cache_control: { type: 'ephemeral' } }] }]);
     assert.deepEqual(mitZusatz.nachrichten[0].content[0], { type: 'text', text: 'a' });
     [
@@ -233,4 +233,76 @@ test('Monatslimit aus der Umgebungsvariable, sonst 100 Dollar', () => {
 test('Anleitung: ganzer Kontenplan, Schweizer Schreibweise', () => {
     kontenplan.forEach(k => assert.ok(ANLEITUNG.includes(`${k.id} ${k.name}`)));
     assert.equal(ANLEITUNG.replace('«ss» statt «ß»', '').includes('ß'), false);
+});
+
+// ---------- Dateien ----------
+
+const bild = (n = 1) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: `/9j/${'A'.repeat(n * 4)}` } });
+const pdf = (kennung, n = 1) => ({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: `JVBERi${kennung}${'A'.repeat(n * 4 + 2 - kennung.length % 4)}` }, title: 'auszug.pdf' });
+const text = (data) => ({ type: 'document', source: { type: 'text', media_type: 'text/plain', data }, title: 'auszug.csv' });
+const mitDateien = (...dateien) => ({ role: 'user', content: [{ type: 'text', text: 'Heute ist Donnerstag.' }, ...dateien, { type: 'text', text: 'Abgleichen' }] });
+
+test('Bilder, PDF und Text gehen unverändert an die KI, Fremdes nicht', async () => {
+    api.antworten.push({ inhalt: [schreiben('ok')] });
+    const nachricht = mitDateien(bild(), pdf('a1'), text('Datum;Betrag'));
+    assert.equal((await frag([nachricht])).text, 'ok');
+    assert.deepEqual(api.anfragen[0].messages, [nachricht]);
+    const mitZusatz = structuredClone(bild());
+    mitZusatz.cache_control = { type: 'ephemeral' };
+    assert.deepEqual(pruefeGespraech([mitDateien(mitZusatz)]).nachrichten[0].content[1], bild());
+
+    const url = { type: 'image', source: { type: 'url', url: 'https://example.com/x.jpg' } };
+    const alsPng = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0K' } };
+    const falsch = { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: '/9j/<script>' } };
+    const keinPdf = { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'AAAA' } };
+    const perId = { type: 'document', source: { type: 'file', file_id: 'file_1' } };
+    [url, alsPng, falsch, keinPdf, perId, text(''), text('x'.repeat(150001))].forEach(d => assert.throws(() => pruefeGespraech([mitDateien(d)]), { status: 400 }));
+    const ergebnis = { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: '{}' }, bild()] };
+    assert.throws(() => pruefeGespraech([frage('a'), { role: 'assistant', content: [werkzeug('x', {}, 't')] }, ergebnis]), { status: 400 });
+    assert.throws(() => pruefeGespraech([mitDateien(...Array(21).fill(bild()))]), { status: 413, art: 'neu' });
+    assert.throws(() => pruefeGespraech([mitDateien(...Array(3).fill(text('x'.repeat(149000))))]), { status: 413, art: 'neu' });
+});
+
+test('ein grosses Bild zählt nach Feldern, nicht nach Dateigrösse', async (t) => {
+    ohneMeldungen(t);
+    const gross = mitDateien(bild(400000));   // 1.6 MB; als Text gerechnet wären das über 3 Dollar
+    api.antworten.push({ haengt: true });
+    const knapp = baue({ grenze: 0.35, zeitlimitMs: 100 });
+    assert.equal((await frag([gross], 'a', knapp)).grund, 'spaeter');
+    const reserviert = await verbraucht();    // die Reservation bleibt nach dem Abbruch stehen
+    assert.ok(reserviert > 4784 * 5 + 160000 && reserviert < 350000, String(reserviert));
+    assert.equal((await post({ aktion: 'fragen', nachrichten: [mitDateien(bild(1400000))] })).status, 413);
+});
+
+test('PDF: wird vorher gezählt, aber nur einmal, und hat eine Obergrenze', async (t) => {
+    ohneMeldungen(t);
+    api.antworten.push({ inhalt: [schreiben('eins')] }, { inhalt: [schreiben('zwei')] });
+    await frag([mitDateien(pdf('b2'))]);
+    await frag([mitDateien(pdf('b2'))]);
+    assert.equal(api.zaehlungen.length, 1);
+    assert.deepEqual(api.zaehlungen[0].messages[0].content[0].source, pdf('b2').source);
+    api.tokens = 90000;
+    const zuLang = await frag([mitDateien(pdf('b3'), pdf('b4'))]);
+    assert.equal(zuLang.status, 413);
+    assert.equal(zuLang.art, 'datei');
+    assert.equal(api.anfragen.length, 2);
+    // Auch die Kosten einer langen Datei müssen noch ins Limit passen.
+    assert.equal((await frag([mitDateien(pdf('b3'))], 'a', baue({ grenze: 0.5 }))).art, 'grenze');
+});
+
+test('eine unlesbare Datei gibt eine verständliche Meldung und deaktiviert nichts', async (t) => {
+    ohneMeldungen(t);
+    const unlesbar = { type: 'invalid_request_error', message: 'The PDF specified is password protected.' };
+    api.tokens = { status: 400, fehler: unlesbar };
+    const beimZaehlen = await frag([mitDateien(pdf('c1'))]);
+    assert.equal(beimZaehlen.art, 'datei');
+    assert.match(beimZaehlen.fehler, /Screenshot/);
+    assert.equal(await verbraucht(), 0);
+    api.antworten.push({ status: 400, fehler: { type: 'invalid_request_error', message: 'Could not process image' } }, { status: 400, fehler: unlesbar });
+    assert.equal((await frag([mitDateien(bild())])).grund, 'datei');
+    assert.equal((await frag()).grund, 'spaeter');
+    assert.equal(await verbraucht(), 0);
+    api.tokens = { status: 400, fehler: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the API.' } };
+    assert.equal((await frag([mitDateien(pdf('c2'))])).aus.grund, 'guthaben');
+    assert.equal((await status()).aus.grund, 'guthaben');
 });
