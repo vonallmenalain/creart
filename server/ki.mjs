@@ -1,4 +1,4 @@
-// KI-Fragen: Server-Teil (Netlify Function netlify/functions/ki.mjs).
+// KI Assistent: Server-Teil (Netlify Function netlify/functions/ki.mjs).
 //
 // Der Zugang zur KI steht nur hier, nie im Browser. Der Server legt fest, was die KI darf: Auftrag,
 // Werkzeuge, Modell und Kosten. Der Browser schickt das Gespräch und führt die Werkzeuge aus, weil nur

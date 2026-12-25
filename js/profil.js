@@ -4,7 +4,7 @@ import { escapeHtml } from './utils.js';
 import { VERSION, PR, GEBAUT } from './version.js';
 
 const LINKS = [
-    { ziel: 'ki.html', icon: '✨', text: 'KI Fragen' },
+    { ziel: 'ki.html', icon: '✨', text: 'KI Assistent' },
     { ziel: 'teilen.html', icon: '🔗', text: 'Teilen' },
     { ziel: 'archiv.html', icon: '🗂️', text: 'Excel-Archiv' },
     { ziel: 'admin.html', icon: '🕘', text: 'Änderungsprotokoll' }

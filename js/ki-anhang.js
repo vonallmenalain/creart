@@ -1,4 +1,4 @@
-// Dateien an eine Frage hängen (Seite "KI Fragen"): auswählen, einfügen, hineinziehen und wieder entfernen.
+// Dateien an eine Frage hängen (Seite "KI Assistent"): auswählen, einfügen, hineinziehen und wieder entfernen.
 // Gelesen werden sie in js/ki-dateien.js.
 import { ANNEHMEN, Dateifehler, leseDatei, pruefePlatz } from './ki-dateien.js';
 import { toast } from './ui.js';

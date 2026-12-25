@@ -1,4 +1,4 @@
-// Seite "KI Fragen": Gespräch mit der KI über die Daten der App.
+// Seite "KI Assistent": Gespräch mit der KI über die Daten der App.
 // Ablauf einer Frage: Der Server (server/ki.mjs) gibt sie an die KI weiter. Braucht diese Daten, nennt sie ein
 // Werkzeug; hier wird es ausgeführt (js/ki-werkzeuge.js) und das Ergebnis geht mit dem Gespräch zurück.
 // Bereitet die KI Einträge vor (js/ki-vorschlaege.js), erscheinen sie als Karte unter der Antwort. Gespeichert

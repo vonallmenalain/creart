@@ -1,4 +1,4 @@
-// Dateien für "KI Fragen": Screenshots, Fotos und Dokumente so aufbereiten, dass die KI sie lesen kann.
+// Dateien für "KI Assistent": Screenshots, Fotos und Dokumente so aufbereiten, dass die KI sie lesen kann.
 // Alles geschieht im Browser. Die App speichert die Dateien nicht, sie gehen nur mit der Frage an die KI.
 // Rechenteile ohne Browser: tests/ki-dateien.test.mjs. Die Grenzen prüft auch der Server (server/ki.mjs).
 import { ladeXlsx } from './xlsx.js';

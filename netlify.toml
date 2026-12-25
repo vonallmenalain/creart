@@ -1,5 +1,5 @@
 # Netlify (Projekt creart-buha): App-Dateien nach dist/ kopieren und die Version eintragen.
-# Die Functions (Freigaben, KI-Fragen) liegen in netlify/functions.
+# Die Functions (Freigaben, KI Assistent) liegen in netlify/functions.
 [build]
   command = "node scripts/bauen.mjs"
   publish = "dist"

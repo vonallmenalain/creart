@@ -1,4 +1,4 @@
-/* Seite "KI Fragen" (ki.html) */
+/* Seite "KI Assistent" (ki.html) */
 .ki { max-width: 860px; margin: 0 auto; }
 .ki [hidden] { display: none; }
 .nur-vorlesen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

@@ -1,5 +1,5 @@
 // Speichert Vorschläge der KI, nachdem die Person sie bestätigt hat. Einziger Weg, auf dem Einträge aus
-// "KI Fragen" in die Datenbank kommen. Die ID jedes neuen Eintrags steht schon im Vorschlag fest: Ein
+// "KI Assistent" in die Datenbank kommen. Die ID jedes neuen Eintrags steht schon im Vorschlag fest: Ein
 // zweiter Klick oder ein neuer Versuch nach einem Abbruch legt deshalb nichts doppelt an.
 import { serverTimestamp } from './firestore.js';
 import { stapel } from './daten.js';
