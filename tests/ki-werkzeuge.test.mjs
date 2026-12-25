@@ -29,12 +29,16 @@ const daten = {
     ],
     eroeffnungsbilanz: [{ id: '2026_1020_Creart', betrag: 100000 }],
     debitoren: [
-        { id: 'd1', nummer: '7', rechnungsdatum: '2026-05-01', vorname: 'Anna', nachname: 'Beispiel', strasse: 'Geheimweg 1', plz: '3000', ort: 'Bern', produkte: 'Schal', betrag_rappen: 9000, bezahlt_status: 'Nein', mahnstufe: 1, gemahnt_am: '2026-07-01', mahnung: 'Bemerkung geheim' },
+        { id: 'd1', kunde_id: 'k1', nummer: '7', rechnungsdatum: '2026-05-01', vorname: 'Anna', nachname: 'Beispiel', strasse: 'Geheimweg 1', plz: '3000', ort: 'Bern', produkte: 'Schal', betrag_rappen: 9000, bezahlt_status: 'Nein', mahnstufe: 1, gemahnt_am: '2026-07-01', mahnung: 'Bemerkung geheim' },
         { id: 'd2', nummer: '8', rechnungsdatum: '2026-06-01', vorname: 'Beat', nachname: 'Muster', ort: 'Thun', betrag_rappen: 4000, bezahlt_status: 'Ja Twint', bezahlt_am: '2026-06-10' }
     ],
     verkaeufe_events: [
         { id: 'v1', typ: 'markt', datum: '2026-03-15', event_name: 'Markt Thun', ort: 'Thun', produkte: [{ name: 'Schals', anzahl: 2, betrag_rappen: 9000 }, { name: 'Mittli', anzahl: 1, betrag_rappen: 3000 }] },
         { id: 'v2', typ: 'sonstige', datum: '2026-04-15', event_name: 'Laden', produkte: [{ name: 'Schals', anzahl: 1, betrag_rappen: 4500 }] }
+    ],
+    kunden_adressen: [
+        { id: 'k1', kundennummer: 'K0001', vorname: 'Anna', nachname: 'Beispiel', strasse: 'Geheimweg 1', plz: '3000', ort: 'Bern', produkte: 'Notiz geheim' },
+        { id: 'k2', kundennummer: 'K0002', vorname: 'Beat', nachname: 'Muster', ort: 'Thun' }
     ],
     ferienwohnung_buchungen: [
         { id: 'f1', objekt: 'Studio', datum_von: '2025-12-30', datum_bis: '2026-01-03', name: 'Gast Eins', email: 'gast@example.com', telefon: '079 000 00 00', adresse: 'Geheimgasse 2', bemerkungen: 'geheim', anbieter: 'Direkt', preis_rappen: 60000, netto_rappen: 55000, kurtaxe_rappen: 1000, bezahlt: 'Ja', erwachsene: 2 },
@@ -94,7 +98,7 @@ test('Buchungen: Konto rechnet Rückbuchungen ab, über Jahre und Quellen hinweg
 test('Buchungen: Text ohne Rücksicht auf Gross, Klein und Umlaute, neueste zuerst', () => {
     const e = rechne('buchungen_suchen', { von: '2020-01-01', bis: '2026-12-31', text: 'muller inserat' });
     assert.deepEqual(e.buchungen.map(x => x.datum), ['2026-02-05', '2024-04-01']);
-    assert.deepEqual(e.buchungen[0], { datum: '2026-02-05', text: 'Inserat MÜLLER', soll: '6300 Werbeaufwand', haben: '1020 Bankkonto', chf: 120.5, objekt: 'Creart' });
+    assert.deepEqual(e.buchungen[0], { id: '2', datum: '2026-02-05', text: 'Inserat MÜLLER', soll: '6300 Werbeaufwand', haben: '1020 Bankkonto', chf: 120.5, objekt: 'Creart' });
     assert.match(e.summe_bedeutet, /Kein Gewinn/);
 });
 
@@ -137,10 +141,26 @@ test('Debitoren, Verkäufe und Ferienwohnung', () => {
     assert.deepEqual(rechne('ferienwohnung', { ...jahr2026, gruppieren: 'anbieter' }).gruppen.map(g => g.preis_chf), [900, 600]);
 });
 
+test('Adressliste: Suche nach Name, Ort und Nummer', () => {
+    assert.deepEqual(rechne('kunden_suchen', { suche: 'beispiel anna' }).kunden, [{ id: 'k1', kundennummer: 'K0001', name: 'Anna Beispiel', ort: 'Bern', rechnungen: 1, letzte_rechnung: '2026-05-01' }]);
+    assert.deepEqual(rechne('kunden_suchen', { suche: '' }).kunden.map(k => k.id), ['k1', 'k2']);
+    assert.equal(rechne('kunden_suchen', { suche: 'k0002' }).kunden[0].ort, 'Thun');
+    assert.deepEqual(rechne('kunden_suchen', { suche: 'niemand' }), { anzahl: 0 });
+});
+
+test('Einträge der App haben eine id zum Ändern, das Archiv nicht', () => {
+    const { buchungen } = rechne('buchungen_suchen', { von: '2024-01-01', bis: '2026-12-31' });
+    assert.ok(buchungen.every(z => (z.datum < '2026' ? z.id === undefined : !!z.id)));
+    assert.deepEqual(buchungen.filter(z => z.id === '4').map(z => [z.chf, z.teil_von_chf, z.markierung || '']).sort(), [[100, 300, 'privat'], [200, 300, '']]);
+    assert.equal(rechne('debitoren', { status: 'alle' }).rechnungen[0].id, 'd2');
+    assert.equal(rechne('verkaeufe_events', jahr2026).verkaeufe[0].id, 'v2');
+    assert.equal(rechne('ferienwohnung', jahr2026).aufenthalte[0].id, 'f1');
+});
+
 test('Adressen, Telefon, E-Mail und Bemerkungen verlassen das Gerät nie', () => {
     const alles = [
         rechne('debitoren', { status: 'alle' }), rechne('ferienwohnung', jahr2026), rechne('verkaeufe_events', jahr2026),
-        rechne('buchungen_suchen', { von: '2020-01-01', bis: '2026-12-31' }), rechne('jahresabschluss', { jahre: ['2024', '2026'], umfang: 'alles' })
+        rechne('buchungen_suchen', { von: '2020-01-01', bis: '2026-12-31' }), rechne('jahresabschluss', { jahre: ['2024', '2026'], umfang: 'alles' }), rechne('kunden_suchen', { suche: '' })
     ].map(e => JSON.stringify(e)).join('');
     assert.equal(/geheim|example\.com|079|3000"/i.test(alles), false);
 });

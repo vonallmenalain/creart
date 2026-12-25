@@ -1,19 +1,21 @@
-// Werkzeuge der KI-Fragen. Reine Funktionen (tests/ki-werkzeuge.test.mjs).
+// Abfragen der KI. Reine Funktionen (tests/ki-werkzeuge.test.mjs).
 // Die KI hat keinen Zugriff auf die Datenbank: Sie nennt ein Werkzeug mit Angaben, der Browser rechnet
-// mit denselben Funktionen wie die Berichte und schickt nur das Ergebnis. Alle Werkzeuge lesen nur.
+// mit denselben Funktionen wie die Berichte und schickt nur das Ergebnis. Alle Werkzeuge hier lesen nur,
+// Einträge bereitet js/ki-vorschlaege.js vor.
 // Adressen, Telefonnummern, E-Mail-Adressen und Bemerkungen sind in keinem Ergebnis enthalten.
 import { kontenplan, objekte, ERSTES_JAHR } from './config.js';
 import { teileBuchungen, filtereMarkierte } from './abschluss.js';
 import { ARCHIV, istArchivJahr, archivJahre, baueArchivJahr, beschreibeQuelle } from './archiv.js';
 import { ARCHIV_OBJEKTE } from './archiv-lesen.js';
 import { erstelleAuszug } from './freigabe-daten.js';
+import { istBezahlt, kundenName, mahnstufeVon } from './eintraege.js';
 
 const MAX_ZEILEN = 100;
 const alleObjekte = [...new Set([...objekte, ...ARCHIV_OBJEKTE])];
 
 // ---------- Beschreibung für die KI (der Server schickt sie mit, server/ki.mjs) ----------
 
-const datum = (text) => ({ type: 'string', format: 'date', description: text });
+export const datum = (text) => ({ type: 'string', format: 'date', description: text });
 const VON_BIS = { von: datum('Erster Tag, JJJJ-MM-TT.'), bis: datum('Letzter Tag, JJJJ-MM-TT.') };
 const OBJEKTE = { type: 'array', items: { type: 'string', enum: alleObjekte }, description: 'Nur diese Objekte. Weglassen für alle.' };
 const AUSBLENDEN = {
@@ -26,7 +28,7 @@ const VERSION = {
 };
 const ZEILEN = { type: 'integer', minimum: 0, maximum: MAX_ZEILEN, description: 'So viele einzelne Einträge zurückgeben. Ohne Angabe 30, bei einer Gruppierung 0. Anzahl und Summen gelten immer für alle Treffer.' };
 const gruppieren = (...werte) => ({ type: 'string', enum: werte, description: 'Treffer zusammenzählen nach diesem Merkmal.' });
-const werkzeug = (name, description, properties, required = []) => ({
+export const werkzeug = (name, description, properties, required = []) => ({
     name, description, input_schema: { type: 'object', properties, required, additionalProperties: false }
 });
 
@@ -75,7 +77,10 @@ export const WERKZEUGE = [
             ...VON_BIS, bezahlt: { type: 'string', enum: ['alle', 'ja', 'nein'], description: 'Ohne Angabe «alle».' },
             suche: { type: 'string', description: 'Wörter aus Name, Anbieter oder Wohnung.' },
             gruppieren: gruppieren('monat', 'jahr', 'wohnung', 'anbieter'), zeilen: ZEILEN
-        }, ['von', 'bis'])
+        }, ['von', 'bis']),
+    werkzeug('kunden_suchen',
+        'Kundinnen und Kunden in der Adressliste suchen (Verwaltung, Adressliste). Liefert id, Kundennummer, Name, Ort und Anzahl Rechnungen, aber keine Adresse.',
+        { suche: { type: 'string', description: 'Wörter aus Name, Ort oder Kundennummer. Leer für alle.' }, zeilen: ZEILEN }, ['suche'])
 ];
 
 // ---------- Angaben prüfen ----------
@@ -95,7 +100,7 @@ export function pruefeEingabe(schema, wert, name = 'Eingabe') {
     if (schema.type === 'array') {
         if (!Array.isArray(wert)) return `${name} muss eine Liste sein.`;
         if (wert.length < (schema.minItems ?? 0) || wert.length > (schema.maxItems ?? 100)) return `${name} hat zu wenige oder zu viele Einträge.`;
-        return wert.map(w => pruefeEingabe(schema.items, w, name)).find(Boolean) || '';
+        return wert.map((w, i) => { const f = pruefeEingabe(schema.items, w, name); return f && schema.items.type === 'object' ? `Eintrag ${i + 1}: ${f}` : f; }).find(Boolean) || '';
     }
     if (schema.type === 'string') {
         if (typeof wert !== 'string') return `${name} muss ein Text sein.`;
@@ -104,6 +109,7 @@ export function pruefeEingabe(schema, wert, name = 'Eingabe') {
         if (schema.format === 'date' && !istTag(wert)) return `${name} muss ein Datum JJJJ-MM-TT sein.`;
         return '';
     }
+    if (schema.type === 'boolean') return typeof wert === 'boolean' ? '' : `${name} muss true oder false sein.`;
     if (typeof wert !== 'number' || !Number.isFinite(wert) || (schema.type === 'integer' && !Number.isInteger(wert))) return `${name} muss eine Zahl sein.`;
     if (wert < (schema.minimum ?? -Infinity) || wert > (schema.maximum ?? Infinity)) return `${name} liegt ausserhalb von ${schema.minimum} bis ${schema.maximum}.`;
     return '';
@@ -187,6 +193,7 @@ function sammleBuchungen(eingabe, daten) {
     const imArchiv = archivJahre(daten.archiv).filter(j => Number(j) >= vonJahr && Number(j) <= bisJahr);
     const inDerApp = [...new Set(daten.buchungen.map(b => String(b.datum_eingabe || '').slice(0, 4)))].filter(j => j && !istArchivJahr(j) && Number(j) >= vonJahr && Number(j) <= bisJahr);
     const optionen = { privat: !ausblenden.includes('privat'), nachverfolgung: !ausblenden.includes('nachverfolgung') };
+    const ganzerBetrag = new Map(daten.buchungen.map(b => [b.id, b.betrag]));
     const alle = [], kontenListe = new Set();
     [...imArchiv, ...inDerApp].forEach(jahr => {
         const stand = istArchivJahr(jahr) ? archivStand(daten, jahr, eingabe) : null;
@@ -197,7 +204,7 @@ function sammleBuchungen(eingabe, daten) {
         filtereMarkierte(stand ? stand.zeilen : teileBuchungen(daten.buchungen, jahr), stand ? { intern } : { intern: !ausblenden.includes('intern'), ...optionen }, konten)
             .filter(b => inZeitraum(b.datum_eingabe, eingabe.von, eingabe.bis))
             .forEach(b => alle.push({
-                id: b.id, datum: b.datum_eingabe, text: text(b.text), betrag: Number(b.betrag) || 0, objekt: text(b.objekt), unterobjekt: text(b.unterobjekt),
+                id: b.id, archiv: !!stand, datum: b.datum_eingabe, text: text(b.text), betrag: Number(b.betrag) || 0, teilVon: b.is_split_part ? ganzerBetrag.get(b.id) : 0, objekt: text(b.objekt), unterobjekt: text(b.unterobjekt),
                 soll: jeId.get(b.soll) || { name: text(b.soll), typ: '' }, haben: jeId.get(b.haben) || { name: text(b.haben), typ: '' },
                 marken: [b.x && 'x', b.intern_only && !b.x && 'intern', b.privat && 'privat', b.nachverfolgung && 'nachverfolgung'].filter(Boolean)
             }));
@@ -243,7 +250,7 @@ function buchungenSuchen(eingabe, daten) {
             : eingabe.gruppieren ? gruppiere(treffer, einfach(b => (['monat', 'jahr'].includes(eingabe.gruppieren) ? zeitraumGruppe(eingabe.gruppieren, b.datum) : b[eingabe.gruppieren])), { summe_rappen: wert }, ['monat', 'jahr'].includes(eingabe.gruppieren))
                 : {}),
         buchungen: zeilen.map(b => ohneLeere({
-            datum: b.datum, text: b.text, soll: b.soll.name, haben: b.haben.name, chf: chf(b.betrag), objekt: b.objekt, unterobjekt: b.unterobjekt, markierung: b.marken.join(', ')
+            id: b.archiv ? '' : b.id, datum: b.datum, text: b.text, soll: b.soll.name, haben: b.haben.name, chf: chf(b.betrag), teil_von_chf: b.teilVon ? chf(b.teilVon) : '', objekt: b.objekt, unterobjekt: b.unterobjekt, markierung: b.marken.join(', ')
         })),
         hinweis: [
             treffer.length > zeilen.length && zeilen.length ? `Gezeigt sind ${zeilen.length} von ${treffer.length} Zeilen.` : '',
@@ -256,10 +263,10 @@ function buchungenSuchen(eingabe, daten) {
 // ---------- Verwaltung ----------
 
 function debitoren(eingabe, daten, heute) {
-    const offen = (d) => (d.bezahlt_status || 'Nein') === 'Nein';
+    const offen = (d) => !istBezahlt(d);
     const name = (d) => `${text(d.vorname)} ${text(d.nachname)}`.trim();
     const treffer = daten.debitoren.filter(d => (eingabe.von || eingabe.bis ? inZeitraum(d.rechnungsdatum, eingabe.von, eingabe.bis) : true)
-        && ({ alle: true, offen: offen(d), bezahlt: !offen(d), gemahnt: offen(d) && Number(d.mahnstufe) > 0 })[eingabe.status]
+        && ({ alle: true, offen: offen(d), bezahlt: !offen(d), gemahnt: offen(d) && mahnstufeVon(d) > 0 })[eingabe.status]
         && (!eingabe.suche || enthaelt([name(d), d.ort, d.produkte, d.nummer].join(' '), eingabe.suche)));
     const schluessel = { kunde: name, ort: (d) => d.ort, status: (d) => d.bezahlt_status || 'Nein' }[eingabe.gruppieren] || ((d) => zeitraumGruppe(eingabe.gruppieren, text(d.rechnungsdatum)));
     const zeilen = [...treffer].sort((a, b) => text(b.rechnungsdatum).localeCompare(text(a.rechnungsdatum))).slice(0, auswahlZeilen(eingabe));
@@ -267,8 +274,8 @@ function debitoren(eingabe, daten, heute) {
         anzahl: treffer.length, summe_chf: chf(summiere(treffer, 'betrag_rappen')), davon_offen_chf: chf(summiere(treffer.filter(offen), 'betrag_rappen')),
         ...(eingabe.gruppieren ? gruppiere(treffer, einfach(schluessel), { summe_rappen: (d) => d.betrag_rappen }, ['monat', 'jahr'].includes(eingabe.gruppieren)) : {}),
         rechnungen: zeilen.map(d => ohneLeere({
-            nummer: text(d.nummer), datum: text(d.rechnungsdatum), kunde: name(d), ort: text(d.ort), produkte: text(d.produkte), chf: chf(d.betrag_rappen),
-            bezahlt: d.bezahlt_status || 'Nein', bezahlt_am: text(d.bezahlt_am), mahnstufe: Number(d.mahnstufe) || '', gemahnt_am: text(d.gemahnt_am),
+            id: d.id, nummer: text(d.nummer), datum: text(d.rechnungsdatum), kunde: name(d), ort: text(d.ort), produkte: text(d.produkte), chf: chf(d.betrag_rappen),
+            bezahlt: d.bezahlt_status || 'Nein', bezahlt_am: text(d.bezahlt_am), mahnstufe: mahnstufeVon(d) || '', gemahnt_am: text(d.gemahnt_am),
             offen_seit_tagen: offen(d) && istTag(text(d.rechnungsdatum)) ? tageZwischen(d.rechnungsdatum, heute) : ''
         })),
         hinweis: treffer.length > zeilen.length && zeilen.length ? `Gezeigt sind ${zeilen.length} von ${treffer.length} Rechnungen.` : ''
@@ -287,7 +294,7 @@ function verkaeufeEvents(eingabe, daten) {
         ...(eingabe.gruppieren === 'produkt' ? gruppiere(treffer, nachProdukt, werte)
             : eingabe.gruppieren ? gruppiere(treffer, einfach(v => (eingabe.gruppieren === 'event' ? bezeichnung(v) : zeitraumGruppe(eingabe.gruppieren, v.datum))), werte, eingabe.gruppieren !== 'event') : {}),
         verkaeufe: zeilen.map(v => ohneLeere({
-            datum: v.datum, art: v.typ === 'sonstige' ? 'Sonstige Verkäufe' : 'Markt / Ausstellung', bezeichnung: bezeichnung(v), ort: text(v.ort), chf: chf(betrag(v)),
+            id: v.id, datum: v.datum, art: v.typ === 'sonstige' ? 'Sonstige Verkäufe' : 'Markt / Ausstellung', bezeichnung: bezeichnung(v), ort: text(v.ort), chf: chf(betrag(v)),
             produkte: (v.produkte || []).map(p => ({ name: text(p.name), stueck: Number(p.anzahl) || 0, chf: chf(p.betrag_rappen) }))
         })),
         hinweis: treffer.length > zeilen.length && zeilen.length ? `Gezeigt sind ${zeilen.length} von ${treffer.length} Einträgen.` : ''
@@ -308,11 +315,24 @@ function ferienwohnung(eingabe, daten) {
         reinigung_chf: chf(summiere(treffer, 'reinigung_rappen')), kurtaxe_chf: chf(summiere(treffer, 'kurtaxe_rappen')), unbezahlt_preis_chf: chf(summiere(treffer.filter(f => !bezahlt(f)), 'preis_rappen')),
         ...(eingabe.gruppieren ? gruppiere(treffer, einfach(f => (zeitlich ? zeitraumGruppe(eingabe.gruppieren, f.datum_von) : eingabe.gruppieren === 'wohnung' ? f.objekt : f.anbieter)), werte, zeitlich) : {}),
         aufenthalte: zeilen.map(f => ohneLeere({
-            wohnung: text(f.objekt), von: f.datum_von, bis: text(f.datum_bis), naechte: naechte(f), gast: text(f.name), erwachsene: Number(f.erwachsene) || '', kinder: Number(f.kinder) || '',
+            id: f.id, wohnung: text(f.objekt), von: f.datum_von, bis: text(f.datum_bis), naechte: naechte(f), gast: text(f.name), erwachsene: Number(f.erwachsene) || '', kinder: Number(f.kinder) || '',
             anbieter: text(f.anbieter), preis_chf: chf(f.preis_rappen), netto_chf: chf(f.netto_rappen), reinigung_chf: chf(f.reinigung_rappen), kurtaxe_chf: chf(f.kurtaxe_rappen),
             anzahlung_chf: chf(f.anzahlung_rappen), bezahlt: f.bezahlt || 'Nein'
         })),
         hinweis: treffer.length > zeilen.length && zeilen.length ? `Gezeigt sind ${zeilen.length} von ${treffer.length} Aufenthalten.` : ''
+    });
+}
+
+function kundenSuchen(eingabe, daten) {
+    const treffer = daten.kunden_adressen.filter(k => enthaelt([k.kundennummer, k.vorname, k.nachname, k.ort].join(' '), eingabe.suche));
+    const zeilen = [...treffer].sort((a, b) => kundenName(a).localeCompare(kundenName(b), 'de-CH')).slice(0, auswahlZeilen(eingabe));
+    return ohneLeere({
+        anzahl: treffer.length,
+        kunden: zeilen.map(k => {
+            const rechnungen = daten.debitoren.filter(d => d.kunde_id === k.id).map(d => text(d.rechnungsdatum)).sort();
+            return ohneLeere({ id: k.id, kundennummer: text(k.kundennummer), name: kundenName(k), ort: text(k.ort), rechnungen: rechnungen.length || '', letzte_rechnung: rechnungen.at(-1) });
+        }),
+        hinweis: treffer.length > zeilen.length && zeilen.length ? `Gezeigt sind ${zeilen.length} von ${treffer.length} Kunden.` : ''
     });
 }
 
@@ -326,7 +346,8 @@ const AUSFUEHRUNG = {
     buchungen_suchen: { sammlungen: BUCHHALTUNG, rechne: buchungenSuchen, titel: (e) => `Journal${zeitraumText(e)}${suchText(e.konto, e.text)}` },
     debitoren: { sammlungen: ['debitoren'], rechne: debitoren, titel: (e) => `Debitoren${zeitraumText(e)}${suchText(e.suche)}` },
     verkaeufe_events: { sammlungen: ['verkaeufe_events'], rechne: verkaeufeEvents, titel: (e) => `Verkäufe & Events${zeitraumText(e)}${suchText(e.suche)}` },
-    ferienwohnung: { sammlungen: ['ferienwohnung_buchungen'], rechne: ferienwohnung, titel: (e) => `Ferienwohnung${zeitraumText(e)}${suchText(e.suche)}` }
+    ferienwohnung: { sammlungen: ['ferienwohnung_buchungen'], rechne: ferienwohnung, titel: (e) => `Ferienwohnung${zeitraumText(e)}${suchText(e.suche)}` },
+    kunden_suchen: { sammlungen: ['kunden_adressen', 'debitoren'], rechne: kundenSuchen, titel: (e) => `Adressliste${suchText(e.suche)}` }
 };
 
 export const sammlungenFuer = (name) => AUSFUEHRUNG[name]?.sammlungen || [];

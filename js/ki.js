@@ -1,13 +1,21 @@
 // Seite "KI Fragen": Gespräch mit der KI über die Daten der App.
 // Ablauf einer Frage: Der Server (server/ki.mjs) gibt sie an die KI weiter. Braucht diese Daten, nennt sie ein
 // Werkzeug; hier wird es ausgeführt (js/ki-werkzeuge.js) und das Ergebnis geht mit dem Gespräch zurück.
+// Bereitet die KI Einträge vor (js/ki-vorschlaege.js), erscheinen sie als Karte unter der Antwort. Gespeichert
+// wird erst mit dem Klick auf der Karte (js/ki-buchen.js).
 import { auth, onAuthStateChanged } from './firebase.js';
 import { todayLocal } from './utils.js';
+import { neueId } from './daten.js';
+import { bestaetigen, toast } from './ui.js';
 import { lade, ladeAlle, bisherGeladen } from './laden.js';
 import { registriereSeite } from './pwa.js';
 import { ARCHIV } from './archiv.js';
 import { beschreibeAufruf, fuehreAus, sammlungenFuer, zusammenhang } from './ki-werkzeuge.js';
+import { bereiteVor, beschreibeStand, beschreibeVorbereitung, istVorschlag, vorschlagSammlungen } from './ki-vorschlaege.js';
+import { speichereVorschlaege } from './ki-buchen.js';
+import { zeichneKarte } from './ki-karte.js';
 import { zuHtml } from './ki-anzeige.js';
+import { diktiere, kannDiktieren } from './sprache.js';
 
 const $ = (id) => document.getElementById(id);
 const SPEICHER_KEY = 'creart-ki-gespraech';
@@ -16,26 +24,30 @@ const BEISPIELE = [
     'Wofür haben wir dieses Jahr am meisten ausgegeben?',
     'Welche Rechnungen sind noch offen?',
     'Vergleiche Ertrag, Aufwand und Gewinn der letzten fünf Jahre.',
-    'Auf welches Konto gehört eine Rechnung für Visitenkarten?'
+    'Ich möchte eine Buchung erfassen.',
+    'Ich möchte eine Rechnung als bezahlt eintragen.'
 ];
 
 // Das Gespräch genau so, wie der Server es erwartet. Es wird nur verlängert, nie verändert: Sonst weist
 // der Anbieter die Antworten der KI zurück. Bleibt bis zum Schliessen des Tabs auf dem Gerät.
 let gespraech = [];
+let vorschlaege = [];   // von der KI vorbereitete Einträge des Gesprächs, frage = Stelle der Frage darin
 let uid = '';
 let laufend = null;     // AbortController der laufenden Frage
+let speichert = false;  // Vorschläge werden gerade gespeichert
+let diktat = null;
 
 function speichere() {
     try {
-        if (gespraech.length) sessionStorage.setItem(SPEICHER_KEY, JSON.stringify({ uid, gespraech }));
+        if (gespraech.length) sessionStorage.setItem(SPEICHER_KEY, JSON.stringify({ uid, gespraech, vorschlaege }));
         else sessionStorage.removeItem(SPEICHER_KEY);
     } catch (e) { /* voll oder privater Modus: Das Gespräch bleibt bis zum Neuladen */ }
 }
 function stelleWiederHer() {
     try {
         const alt = JSON.parse(sessionStorage.getItem(SPEICHER_KEY));
-        if (alt?.uid === uid && Array.isArray(alt.gespraech)) gespraech = alt.gespraech;
-    } catch (e) { gespraech = []; }
+        if (alt?.uid === uid && Array.isArray(alt.gespraech)) { gespraech = alt.gespraech; vorschlaege = alt.vorschlaege || []; }
+    } catch (e) { gespraech = []; vorschlaege = []; }
 }
 
 // ---------- Server ----------
@@ -85,14 +97,18 @@ async function frageServer(nachrichten, signal, beiText) {
 const element = (klasse, text = '') => { const el = document.createElement('div'); el.className = klasse; el.textContent = text; return el; };
 const textVon = (inhalt) => inhalt.filter(b => b.type === 'text').map(b => b.text).join('\n\n');
 const aufrufeVon = (inhalt) => inhalt.filter(b => b.type === 'tool_use');
+const istOffen = (v) => ['offen', 'fehler'].includes(v.status);
 const amEnde = () => window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 120;
 const zumEnde = () => window.scrollTo(0, document.documentElement.scrollHeight);
 
 // Antwortfeld. Der Text kommt in Runden: Nach jeder Abfrage schreibt die KI weiter.
-function antwortFeld() {
-    const feld = element('ki-antwort'), text = element('ki-text'), stand = element('ki-stand');
+// frage: Stelle der Frage im Gespräch, daran hängen die Vorschläge.
+function antwortFeld(frage) {
+    const feld = element('ki-antwort'), text = element('ki-text'), karte = element('ki-karte'), stand = element('ki-stand');
     stand.setAttribute('role', 'status');
-    feld.append(text, stand);
+    karte.dataset.frage = frage;
+    karte.hidden = true;
+    feld.append(text, karte, stand);
     $('verlauf').append(feld);
     const runden = [''], quellen = [];
     let geplant = false;
@@ -123,19 +139,56 @@ function antwortFeld() {
 function zeichneGespraech() {
     $('verlauf').replaceChildren();
     let feld = null;
-    gespraech.forEach(n => {
+    gespraech.forEach((n, i) => {
         if (n.role === 'user') {
             if (n.content[0].type !== 'text') return;
             feld?.fertig();
             $('verlauf').append(element('ki-frage', n.content.at(-1).text));
-            feld = antwortFeld();
+            feld = antwortFeld(i);
         } else {
             feld.runde(n.content);
-            aufrufeVon(n.content).forEach(a => feld.quelle(beschreibeAufruf(a.name, a.input)));
+            aufrufeVon(n.content).filter(a => !istVorschlag(a.name)).forEach(a => feld.quelle(beschreibeAufruf(a.name, a.input)));
         }
     });
     feld?.fertig();
+    zeichneKarten();
     stelleKnoepfe();
+}
+
+// Zeigt zu jeder Antwort ihre Vorschläge. Ersetzte bleiben weg, die neue Fassung steht weiter unten.
+function zeichneKarten() {
+    document.querySelectorAll('.ki-karte').forEach(karte => {
+        const liste = vorschlaege.filter(v => v.frage === Number(karte.dataset.frage) && v.status !== 'ersetzt');
+        karte.hidden = liste.length === 0;
+        zeichneKarte(karte, liste, { gesperrt: !!laufend || speichert, speichert, beiSpeichern: speichereEintraege, beiVerwerfen: (weg) => setzeStatus(weg.map(v => ({ nr: v.nr, status: 'verworfen' }))) });
+    });
+}
+function setzeStatus(neue) {
+    vorschlaege = vorschlaege.map(v => ({ ...v, ...neue.find(n => n.nr === v.nr) }));
+    speichere();
+    zeichneKarten();
+}
+
+// Der Klick auf der Karte: Erst jetzt wird etwas gespeichert.
+async function speichereEintraege(liste) {
+    if (laufend || speichert) return;
+    speichert = true;
+    zeichneKarten();
+    stelleKnoepfe();
+    let ergebnis = [];
+    try {
+        ergebnis = await speichereVorschlaege(liste);
+        const gut = ergebnis.filter(e => e.status === 'gespeichert').length;
+        if (gut === liste.length) toast(gut === 1 ? 'Eintrag gespeichert.' : `${gut} Einträge gespeichert.`, 'success');
+        else toast(`${gut} von ${liste.length} gespeichert. Bitte die Hinweise auf der Karte lesen.`, 'error', 6000);
+    } catch (e) {
+        console.error(e);
+        toast(`Nicht gespeichert. ${e.message}`, 'error', 6000);
+    } finally {
+        speichert = false;
+        setzeStatus(ergebnis);
+        stelleKnoepfe();
+    }
 }
 
 function stelleKnoepfe() {
@@ -143,15 +196,14 @@ function stelleKnoepfe() {
     const leer = gespraech.length === 0 && !laufend;
     $('start').hidden = !leer || $('unten').hidden;
     $('neu').hidden = leer;
-    $('neu').disabled = !!laufend;
-    $('senden').textContent = laufend ? 'Stopp' : 'Fragen';
+    $('neu').disabled = !!laufend || speichert;
+    $('senden').disabled = speichert;
+    $('senden').textContent = laufend ? 'Stopp' : 'Senden';
     $('senden').className = laufend ? 'btn btn-outline' : 'btn btn-primary';
 }
 
-function zeigeVerbrauch({ monat, tag }) {
-    const dollar = (wert) => wert.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const teil = (name, { dollar: wert, grenze }) => `${name} ${dollar(wert)} von ${grenze} Dollar`.replaceAll(' ', '\u00a0');
-    $('verbrauch').textContent = `${teil('Heute', tag)} · ${teil('Monat', monat)}`;
+function zeigeVerbrauch({ prozent }) {
+    $('verbrauch').textContent = `Diesen Monat ${prozent > 0 && prozent < 1 ? 'unter 1' : Math.floor(prozent)} % verbraucht`.replace(' %', '\u00a0%');
 }
 
 // Hinweis statt Eingabefeld: Die KI ist deaktiviert oder gerade nicht erreichbar.
@@ -188,11 +240,15 @@ async function ladeStatus(nochmals = false) {
 // ---------- Fragen ----------
 
 // Führt die gewünschten Abfragen aus. Alle Ergebnisse gehören in eine einzige Nachricht.
-async function schaueNach(aufrufe, heute) {
-    const daten = await ladeAlle([...new Set(aufrufe.flatMap(a => sammlungenFuer(a.name)))]);
+// Vorschläge gelten erst, wenn die Antwort ganz angekommen ist; bis dahin stehen sie nur in entwurf.
+async function schaueNach(aufrufe, heute, entwurf) {
+    const daten = await ladeAlle([...new Set(aufrufe.flatMap(a => (istVorschlag(a.name) ? vorschlagSammlungen(a.name) : sammlungenFuer(a.name))))]);
     return aufrufe.map(a => {
-        const { inhalt, fehler } = fuehreAus(a.name, a.input, daten, heute);
-        return { type: 'tool_result', tool_use_id: a.id, content: inhalt, ...(fehler ? { is_error: true } : {}) };
+        const ergebnis = istVorschlag(a.name)
+            ? bereiteVor(a.name, a.input, { daten, heute, neueId, vorschlaege: entwurf.vorschlaege, frage: gespraech.length })
+            : fuehreAus(a.name, a.input, daten, heute);
+        if (ergebnis.vorschlaege) entwurf.vorschlaege = ergebnis.vorschlaege;
+        return { type: 'tool_result', tool_use_id: a.id, content: ergebnis.inhalt, ...(ergebnis.fehler ? { is_error: true } : {}) };
     });
 }
 
@@ -200,7 +256,9 @@ async function beantworte(frage, feld, signal) {
     const heute = todayLocal();
     feld.denkt('Denkt nach …');
     await lade(ARCHIV).bereit.catch(() => {});   // ohne Archiv fehlt nur die Liste der alten Jahre
-    const neu = [...gespraech, { role: 'user', content: [{ type: 'text', text: zusammenhang(heute, bisherGeladen(ARCHIV)) }, { type: 'text', text: frage }] }];
+    const angaben = zusammenhang(heute, bisherGeladen(ARCHIV)) + beschreibeStand(vorschlaege);
+    const neu = [...gespraech, { role: 'user', content: [{ type: 'text', text: angaben }, { type: 'text', text: frage }] }];
+    const entwurf = { vorschlaege };
     for (;;) {
         const { inhalt, ende } = await frageServer(neu, signal, (stueck) => feld.schreibe(stueck));
         const aufrufe = aufrufeVon(inhalt);
@@ -214,26 +272,30 @@ async function beantworte(frage, feld, signal) {
         neu.push({ role: 'assistant', content: inhalt });
         if (!aufrufe.length) {
             gespraech = neu;
+            vorschlaege = entwurf.vorschlaege;
             speichere();
             return ende === 'max_tokens' ? 'Die Antwort ist gekürzt.' : '';
         }
-        const namen = aufrufe.map(a => beschreibeAufruf(a.name, a.input));
-        namen.forEach(feld.quelle);
-        feld.denkt(`Sieht nach: ${[...new Set(namen)].join(' · ')} …`);
-        neu.push({ role: 'user', content: await schaueNach(aufrufe, heute) });
+        const abfragen = [...new Set(aufrufe.filter(a => !istVorschlag(a.name)).map(a => beschreibeAufruf(a.name, a.input)))];
+        const bereitet = [...new Set(aufrufe.filter(a => istVorschlag(a.name)).map(a => beschreibeVorbereitung(a.name)))];
+        abfragen.forEach(feld.quelle);
+        feld.denkt([abfragen.length ? `Sieht nach: ${abfragen.join(' · ')}` : '', bereitet.length ? `Bereitet vor: ${bereitet.join(' · ')}` : ''].filter(Boolean).join(' · ') + ' …');
+        neu.push({ role: 'user', content: await schaueNach(aufrufe, heute, entwurf) });
         if (signal.aborted) throw new DOMException('Abgebrochen', 'AbortError');
         feld.denkt('Denkt nach …');
     }
 }
 
 async function stelleFrage(frage) {
+    beendeDiktat();
     laufend = new AbortController();
     $('frage').value = '';
     stelleKnoepfe();
+    zeichneKarten();
     const blase = element('ki-frage', frage);
     $('verlauf').querySelector('.ki-fehler')?.remove();
     $('verlauf').append(blase);
-    const feld = antwortFeld();
+    const feld = antwortFeld(gespraech.length);
     zumEnde();
     try {
         feld.fertig(await beantworte(frage, feld, laufend.signal));
@@ -249,25 +311,52 @@ async function stelleFrage(frage) {
         }
     } finally {
         laufend = null;
+        zeichneKarten();
         stelleKnoepfe();
         zumEnde();
     }
+}
+
+// ---------- Diktieren ----------
+
+function beendeDiktat() { diktat?.beende(); }
+
+function starteDiktat() {
+    const feld = $('frage'), vorher = feld.value.trim();
+    $('diktatStand').textContent = 'Hört zu … Zum Beenden nochmals auf das Mikrofon tippen.';
+    $('diktatStand').hidden = false;
+    $('mikrofon').classList.add('aktiv');
+    $('mikrofon').setAttribute('aria-pressed', 'true');
+    diktat = diktiere({
+        beiText: (text) => {
+            feld.value = [vorher, text].filter(Boolean).join(' ').slice(0, feld.maxLength);
+            feld.scrollTop = feld.scrollHeight;
+        },
+        beiEnde: (meldung) => {
+            diktat = null;
+            $('mikrofon').classList.remove('aktiv');
+            $('mikrofon').setAttribute('aria-pressed', 'false');
+            $('diktatStand').textContent = meldung;
+            $('diktatStand').hidden = !meldung;
+        }
+    });
 }
 
 // ---------- Bedienung ----------
 
 function start() {
     stelleWiederHer();
-    registriereSeite({ inArbeit: () => !!laufend, sichern: () => null });
+    registriereSeite({ inArbeit: () => !!laufend || speichert || !!diktat, sichern: () => null });
     lade(ARCHIV);
     $('beispiele').append(...BEISPIELE.map(text => {
         const knopf = document.createElement('button');
-        Object.assign(knopf, { type: 'button', className: 'ki-beispiel', textContent: text, onclick: () => { if (!laufend) stelleFrage(text); } });
+        Object.assign(knopf, { type: 'button', className: 'ki-beispiel', textContent: text, onclick: () => { if (!laufend && !speichert) stelleFrage(text); } });
         return knopf;
     }));
     $('frageForm').addEventListener('submit', (e) => {
         e.preventDefault();
         if (laufend) { laufend.abort(); return; }
+        if (speichert) return;
         const frage = $('frage').value.trim();
         if (frage) stelleFrage(frage);
     });
@@ -276,7 +365,22 @@ function start() {
         e.preventDefault();
         if (!laufend) $('frageForm').requestSubmit();
     });
-    $('neu').addEventListener('click', () => { gespraech = []; speichere(); zeichneGespraech(); $('frage').focus(); });
+    // Wer tippt, will den erkannten Text verbessern: Das Diktat darf ihn nicht mehr überschreiben.
+    $('frage').addEventListener('input', beendeDiktat);
+    $('mikrofon').hidden = !kannDiktieren;
+    $('mikrofon').addEventListener('click', () => (diktat ? beendeDiktat() : starteDiktat()));
+    document.addEventListener('visibilitychange', () => { if (document.hidden) beendeDiktat(); });
+    $('neu').addEventListener('click', async () => {
+        const offene = vorschlaege.filter(istOffen).length;
+        if (offene && !await bestaetigen({
+            titel: 'Neues Gespräch beginnen?', text: `${offene === 1 ? 'Ein Vorschlag ist' : `${offene} Vorschläge sind`} noch nicht gespeichert und ${offene === 1 ? 'geht' : 'gehen'} verloren.`, ok: 'Neues Gespräch', gefahr: true
+        })) return;
+        gespraech = [];
+        vorschlaege = [];
+        speichere();
+        zeichneGespraech();
+        $('frage').focus();
+    });
     $('nochmals').addEventListener('click', () => ladeStatus(true));
     window.addEventListener('online', () => { if ($('unten').hidden) ladeStatus(); });
     zeichneGespraech();

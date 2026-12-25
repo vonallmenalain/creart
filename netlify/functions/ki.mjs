@@ -1,7 +1,7 @@
 // Schnittstelle /api/ki. Die Logik steht in server/ki.mjs.
 import Anthropic from '@anthropic-ai/sdk';
 import { getStore } from '@netlify/blobs';
-import { erstelleKi, leseGrenzen } from '../../server/ki.mjs';
+import { erstelleKi, leseGrenze } from '../../server/ki.mjs';
 import { pruefeBesitzer } from '../../server/umgebung.mjs';
 
 // Eigener Name und feste Adresse: Netlify setzt ANTHROPIC_API_KEY und ANTHROPIC_BASE_URL selbst ("AI Gateway").
@@ -11,7 +11,7 @@ const client = schluessel ? new Anthropic({ apiKey: schluessel, authToken: null,
 
 export default async (req, context) => erstelleKi({
     speicher: getStore({ name: context.deploy?.context === 'production' ? 'ki' : 'ki-vorschau', consistency: 'strong' }),
-    pruefeBesitzer, client, grenzen: leseGrenzen()
+    pruefeBesitzer, client, grenze: leseGrenze()
 })(req);
 
 export const config = { path: '/api/ki' };

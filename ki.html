@@ -33,7 +33,7 @@
 
     <main class="ki">
         <div class="ki-start" id="start" hidden>
-            <p>Stell eine Frage zu deinen Zahlen oder zur Bedienung der App. Die KI schaut in Buchhaltung, Verwaltung und Excel-Archiv nach. Ändern kann sie nichts.</p>
+            <p>Stell eine Frage zu deinen Zahlen oder sag, was eingetragen werden soll: Buchungen, Rechnungen, Kunden, Verkäufe, Ferienwohnung. Die KI bereitet die Einträge vor. Gespeichert werden sie erst, wenn du sie geprüft und bestätigt hast.</p>
             <div class="ki-beispiele" id="beispiele"></div>
         </div>
 
@@ -49,15 +49,19 @@
         <div class="ki-unten" id="unten" hidden>
             <form class="ki-form" id="frageForm">
                 <label for="frage" class="nur-vorlesen">Deine Frage</label>
-                <textarea id="frage" rows="1" maxlength="2000" enterkeyhint="send" placeholder="Frage zur Buchhaltung …"></textarea>
-                <button type="submit" class="btn btn-primary" id="senden">Fragen</button>
+                <textarea id="frage" rows="1" maxlength="4000" enterkeyhint="send" placeholder="Frage oder Eintrag …"></textarea>
+                <button type="button" class="ki-mikrofon" id="mikrofon" aria-label="Diktieren" aria-pressed="false" title="Diktieren. Dein Browser wandelt die Sprache in Text um." hidden>
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg>
+                </button>
+                <button type="submit" class="btn btn-primary" id="senden">Senden</button>
             </form>
+            <p class="small-note ki-diktat" id="diktatStand" role="status" hidden></p>
             <div class="ki-fuss">
                 <span id="verbrauch" class="small-note"></span>
                 <button type="button" class="btn btn-ghost btn-sm" id="neu" hidden>Neues Gespräch</button>
             </div>
         </div>
-        <p class="small-note ki-vorsicht" id="vorsicht" hidden>Die KI kann sich irren. Prüfe wichtige Zahlen in der Erfolgsrechnung oder im Journal.</p>
+        <p class="small-note ki-vorsicht" id="vorsicht" hidden>Die KI kann sich irren. Prüfe wichtige Zahlen in der Erfolgsrechnung oder im Journal und jeden Eintrag, bevor du ihn bestätigst.</p>
     </main>
 
 </body>
