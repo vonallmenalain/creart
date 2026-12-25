@@ -5,11 +5,19 @@ const VERBRAUCH = { input_tokens: 1000, output_tokens: 100, cache_creation_input
 
 // Eine Antwort: { inhalt: [Blöcke], ende, verbrauch }, { status, fehler: {…} }, { haengt: true } oder eine Funktion (anfrage) => Antwort
 export async function starteNachbau() {
-    const anfragen = [], antworten = [];
+    const anfragen = [], antworten = [], zaehlungen = [];
+    const nachbau = { anfragen, antworten, zaehlungen, tokens: 3000 };   // tokens: Zahl oder { status, fehler } für das Zählen
     const server = createServer(async (req, res) => {
         let text = '';
         for await (const teil of req) text += teil;
         const anfrage = { pfad: req.url, kopf: req.headers, ...JSON.parse(text) };
+        if (req.url.includes('/count_tokens')) {
+            zaehlungen.push(anfrage);
+            const { status = 200, fehler } = nachbau.tokens;
+            res.writeHead(status, { 'content-type': 'application/json', 'x-should-retry': 'false' });
+            res.end(JSON.stringify(fehler ? { type: 'error', error: fehler } : { input_tokens: nachbau.tokens }));
+            return;
+        }
         anfragen.push(anfrage);
         const naechste = antworten.shift();
         const a = typeof naechste === 'function' ? naechste(anfrage) : naechste;
@@ -50,10 +58,10 @@ export async function starteNachbau() {
         res.end();
     });
     await new Promise(r => server.listen(0, r));
-    return {
-        adresse: `http://localhost:${server.address().port}`, anfragen, antworten,
+    return Object.assign(nachbau, {
+        adresse: `http://localhost:${server.address().port}`,
         ende: () => { server.closeAllConnections(); return new Promise(r => server.close(r)); }
-    };
+    });
 }
 
 export const denken = { type: 'thinking', thinking: '', signature: 'unterschrift' };

@@ -18,7 +18,7 @@ const APP_DATEIEN = [
     'js/abschluss.js', 'js/teilen.js', 'js/freigabe-daten.js', 'js/freigabe-ansicht.js',
     'js/archiv.js', 'js/archiv-lesen.js', 'js/archiv-import.js', 'js/xlsx.js',
     'js/eintraege.js', 'js/laden.js', 'js/sprache.js',
-    'js/ki.js', 'js/ki-werkzeuge.js', 'js/ki-vorschlaege.js', 'js/ki-karte.js', 'js/ki-buchen.js', 'js/ki-anzeige.js',
+    'js/ki.js', 'js/ki-werkzeuge.js', 'js/ki-vorschlaege.js', 'js/ki-karte.js', 'js/ki-buchen.js', 'js/ki-anzeige.js', 'js/ki-anhang.js', 'js/ki-dateien.js',
     'manifest.webmanifest',
     'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'
 ];
