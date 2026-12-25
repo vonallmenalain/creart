@@ -1,30 +1,18 @@
 import test, { before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { getStore } from '@netlify/blobs';
-import { BlobsServer } from '@netlify/blobs/server';
+import { readFile } from 'node:fs/promises';
 import { SignJWT, generateKeyPair } from 'jose';
 import { erstelleDienst, maskiere, pruefeEmail } from '../server/freigabe.mjs';
+import { starteSpeicher } from './hilfe/speicher.mjs';
 import { BERECHTIGTE, pruefeBesitzer, erstellePost } from '../server/umgebung.mjs';
 
 const TAG = 24 * 60 * 60 * 1000;
-let ordner, server, speicher, zeit, post, dienst;
+let ablage, speicher, zeit, post, dienst;
 
-before(async () => {
-    ordner = await mkdtemp(join(tmpdir(), 'freigaben-'));
-    server = new BlobsServer({ directory: ordner, token: 'test', logger: () => {} });
-    const { port } = await server.start();
-    // Bei Netlify ist "nur schreiben, wenn unverändert" ein einziger Schritt; der lokale Test-Speicher
-    // prüft und schreibt nacheinander. Deshalb hier ein Schreibvorgang nach dem anderen.
-    let schlange = Promise.resolve();
-    const nacheinander = (url, opt) => (opt?.method?.toLowerCase() !== 'put' ? fetch(url, opt) : (schlange = schlange.then(() => fetch(url, opt))));
-    speicher = getStore({ fetch: nacheinander, name: 'test', siteID: 'seite', token: 'test', edgeURL: `http://localhost:${port}`, uncachedEdgeURL: `http://localhost:${port}`, consistency: 'strong' });
-});
-after(async () => { await server.stop(); await rm(ordner, { recursive: true }); });
+before(async () => { ablage = await starteSpeicher(); speicher = ablage.speicher; });
+after(() => ablage.ende());
 beforeEach(async () => {
-    for (const { key } of (await speicher.list()).blobs) await speicher.delete(key);
+    await ablage.leere();
     zeit = Date.UTC(2026, 11, 24, 10);
     post = { fehlend: [], mails: [], async sende(m) { this.mails.push(m); } };
     dienst = erstelleDienst({

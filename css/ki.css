@@ -1,0 +1,47 @@
+/* Seite "KI Fragen" (ki.html) */
+.ki { max-width: 860px; margin: 0 auto; }
+.nur-vorlesen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.ki-hinweis { margin-top: 20px; }
+.ki-hinweis h2 { margin-bottom: 8px; }
+.ki-hinweis p { margin: 0 0 14px; line-height: 1.55; }
+
+.ki-start p { margin: 0 0 16px; line-height: 1.55; color: var(--secondary); }
+.ki-beispiele { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+.ki-beispiel { min-height: 40px; padding: 8px 14px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--card-bg); color: var(--primary); font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.ki-beispiel:hover { border-color: var(--primary); background: var(--surface-muted); }
+
+.ki-verlauf { display: flex; flex-direction: column; gap: 14px; }
+.ki-frage { align-self: flex-end; max-width: 85%; padding: 10px 16px; border-radius: var(--radius-lg); background: var(--primary); color: #fff; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ki-antwort { padding: 16px 18px; border-radius: var(--radius-lg); background: var(--card-bg); box-shadow: var(--shadow); line-height: 1.6; overflow-wrap: anywhere; }
+.ki-antwort p, .ki-antwort ul, .ki-antwort ol, .ki-antwort .table-container { margin: 0 0 12px; }
+.ki-antwort ul, .ki-antwort ol { padding-left: 22px; }
+.ki-antwort li ul { margin: 4px 0; }
+.ki-antwort h3 { margin: 16px 0 8px; font-size: 1.05rem; }
+.ki-antwort .ki-text > :first-child { margin-top: 0; }
+.ki-antwort .ki-text > :last-child { margin-bottom: 0; }
+.ki-antwort table { width: auto; min-width: 50%; }
+.ki-antwort th, .ki-antwort td { white-space: normal; }
+.ki-antwort th.right, .ki-antwort td.right, .ki-antwort td.datum { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ki-stand { display: flex; align-items: center; gap: 10px; color: var(--text-muted); font-size: var(--fs-sm); }
+.ki-text:not(:empty) + .ki-stand:not([hidden]) { margin-top: 12px; }
+.ki-stand[hidden] { display: none; }
+.ki-stand.denkt::before { content: ''; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--link); animation: ki-puls 1.2s ease-in-out infinite; }
+.ki-fehler { color: var(--danger); }
+@keyframes ki-puls { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .ki-stand.denkt::before { animation: none; } }
+
+.ki-unten { position: sticky; bottom: 0; z-index: 5; margin-top: 20px; padding: 12px 0 calc(8px + env(safe-area-inset-bottom)); background: linear-gradient(to bottom, transparent, var(--bg) 14px); }
+.ki-form { display: flex; align-items: flex-end; gap: 10px; }
+.ki-form textarea { flex: 1; min-width: 0; min-height: 46px; max-height: 180px; padding: 11px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: #fff; color: inherit; line-height: 1.45; resize: none; field-sizing: content; }
+.ki-form .btn { min-height: 46px; min-width: 92px; }
+.ki-fuss { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 34px; margin-top: 6px; }
+.ki-vorsicht { margin: 0 0 8px; }
+
+@media (max-width: 768px) {
+    .ki-seite { padding-bottom: 12px; }   /* hier gibt es keine Leiste mit Reitern */
+    .ki-frage { max-width: 92%; }
+    .ki-antwort { padding: 14px; }
+    .ki-antwort th, .ki-antwort td { padding-left: 6px; padding-right: 6px; }
+    .ki-antwort table { width: 100%; }
+}

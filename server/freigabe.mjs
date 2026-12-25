@@ -11,6 +11,7 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { BEREICHE } from '../js/freigabe-daten.js';
 import { einladung, codeMail } from './freigabe-mail.mjs';
+import { Fehler, erstelleAendere, fehlerAntwort, jsonAntwort, leseAnfrage, verlangeKonto } from './gemeinsam.mjs';
 
 const MINUTE = 60 * 1000, STUNDE = 60 * MINUTE, TAG = 24 * STUNDE;
 const CODE_GUELTIG = 15 * MINUTE;
@@ -21,10 +22,6 @@ const CODES_PRO_STUNDE = 5, CODES_PRO_TAG = 12;
 const SITZUNG_GUELTIG = 12 * STUNDE;
 const LAUFZEITEN_TAGE = [7, 30, 90, 365];
 const MAX_BYTES = 5 * 1024 * 1024;       // Netlify nimmt höchstens 6 MB pro Anfrage an
-
-class Fehler extends Error {
-    constructor(status, text, art = '') { super(text); this.status = status; this.art = art; }
-}
 
 const pruefsumme = (text) => createHash('sha256').update(text).digest('hex');
 const gleich = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
@@ -60,19 +57,7 @@ export function erstelleDienst({ speicher, pruefeBesitzer, post, basisUrl, jetzt
     const lies = (schluessel) => speicher.get(schluessel, { type: 'json' });
     const link = (id) => `${basisUrl}/freigabe#${id}`;
 
-    // Ändert einen Eintrag nur, wenn ihn inzwischen niemand sonst geändert hat, sonst nochmals von vorn.
-    // So zählt jeder Codeversuch, auch wenn viele gleichzeitig eintreffen.
-    async function aendere(schluessel, fn) {
-        for (let versuch = 0; versuch < 8; versuch++) {
-            const bisher = await speicher.getWithMetadata(schluessel, { type: 'json' });
-            // Ohne ETag würde das SDK ohne Bedingung schreiben und gleichzeitige Änderungen überschreiben.
-            if (bisher && !bisher.etag) throw new Error(`Speicher liefert keinen ETag für ${schluessel}`);
-            const { neu, ergebnis } = fn(bisher?.data ?? null);
-            const { modified } = await speicher.setJSON(schluessel, neu, bisher ? { onlyIfMatch: bisher.etag } : { onlyIfNew: true });
-            if (modified) return ergebnis;
-        }
-        throw new Fehler(409, 'Bitte in einem Moment erneut versuchen.');
-    }
+    const aendere = erstelleAendere(speicher);
 
     const status = (meta) => (meta.widerrufenAm ? 'widerrufen' : meta.gueltigBis < jetzt() ? 'abgelaufen' : 'aktiv');
     const eintrag = (meta) => ({ ...meta, status: status(meta), link: link(meta.id) });
@@ -235,30 +220,15 @@ export function erstelleDienst({ speicher, pruefeBesitzer, post, basisUrl, jetzt
         }
     };
 
-    const antwort = (inhalt, code = 200) => new Response(JSON.stringify(inhalt), {
-        status: code, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' }
-    });
-
     return async function bearbeite(req) {
         try {
-            if (req.method !== 'POST') throw new Fehler(405, 'Nur POST.');
-            const text = await req.text();
-            if (Buffer.byteLength(text) > MAX_BYTES) throw new Fehler(413, 'Der Bericht ist zu gross. Bitte einen kürzeren Zeitraum oder weniger Bereiche wählen.');
-            let daten;
-            try { daten = JSON.parse(text); } catch (e) { throw new Fehler(400, 'Ungültige Anfrage.'); }
+            const daten = await leseAnfrage(req, MAX_BYTES, 'Der Bericht ist zu gross. Bitte einen kürzeren Zeitraum oder weniger Bereiche wählen.');
             const aktion = String(daten?.aktion ?? '');
-
-            if (Object.hasOwn(empfaenger, aktion)) return antwort(await empfaenger[aktion](daten));
+            if (Object.hasOwn(empfaenger, aktion)) return jsonAntwort(await empfaenger[aktion](daten));
             if (!Object.hasOwn(besitzer, aktion)) throw new Fehler(400, 'Unbekannte Aktion.');
-            const token = /^Bearer (.+)$/.exec(req.headers.get('authorization') || '')?.[1];
-            let konto = null;
-            try { konto = token ? await pruefeBesitzer(token) : null; } catch (e) { console.warn('Anmeldung abgelehnt:', e.message); }
-            if (!konto) throw new Fehler(401, 'Bitte neu anmelden.', 'anmelden');
-            return antwort(await besitzer[aktion](daten, konto));
+            return jsonAntwort(await besitzer[aktion](daten, await verlangeKonto(req, pruefeBesitzer)));
         } catch (e) {
-            if (e instanceof Fehler) return antwort({ fehler: e.message, art: e.art }, e.status);
-            console.error(e);
-            return antwort({ fehler: 'Das hat nicht geklappt. Bitte später erneut versuchen.' }, 500);
+            return fehlerAntwort(e);
         }
     };
 }
