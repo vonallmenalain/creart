@@ -78,7 +78,6 @@ export function erstelleAnhang({ liste, auswahl, knopf }, { holeGespraech, darf,
     document.addEventListener('drop', (e) => { if (mitDateien(e)) { e.preventDefault(); ziehen(false); nimm([...e.dataTransfer.files]); } });
 
     return {
-        oeffne: () => auswahl.click(),
         liest: () => wartend > 0,
         anzahl: () => dateien.length,
         // Für die Frage herausnehmen und bei einem Fehler wieder zurücklegen.

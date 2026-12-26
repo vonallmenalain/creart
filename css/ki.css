@@ -7,11 +7,6 @@
 .ki-hinweis h2 { margin-bottom: 8px; }
 .ki-hinweis p { margin: 0 0 14px; line-height: 1.55; }
 
-.ki-start p { margin: 0 0 16px; line-height: 1.55; color: var(--secondary); }
-.ki-beispiele { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
-.ki-beispiel { min-height: 40px; padding: 8px 14px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--card-bg); color: var(--primary); font-size: var(--fs-sm); text-align: left; cursor: pointer; }
-.ki-beispiel:hover { border-color: var(--primary); background: var(--surface-muted); }
-
 .ki-verlauf { display: flex; flex-direction: column; gap: 14px; }
 .ki-frage { align-self: flex-end; max-width: 85%; padding: 10px 16px; border-radius: var(--radius-lg); background: var(--primary); color: #fff; line-height: 1.5; overflow-wrap: anywhere; }
 .ki-frage-text { white-space: pre-wrap; }
@@ -80,7 +75,6 @@
 .ki-mikrofon.aktiv { border-color: var(--danger); background: var(--danger); color: #fff; animation: ki-puls 1.6s ease-in-out infinite; }
 .ki-diktat { margin: 8px 0 0; }
 .ki-fuss { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 34px; margin-top: 6px; }
-.ki-vorsicht { margin: 0 0 8px; }
 
 @media (max-width: 768px) {
     .ki-seite { padding-bottom: 12px; }   /* hier gibt es keine Leiste mit Reitern */

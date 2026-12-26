@@ -22,16 +22,6 @@ import { diktiere, kannDiktieren } from './sprache.js';
 
 const $ = (id) => document.getElementById(id);
 const SPEICHER_KEY = 'creart-ki-gespraech';
-const BEISPIELE = [
-    'Wie hoch ist der Gewinn dieses Jahr bis jetzt?',
-    'Wofür haben wir dieses Jahr am meisten ausgegeben?',
-    'Welche Rechnungen sind noch offen?',
-    'Vergleiche Ertrag, Aufwand und Gewinn der letzten fünf Jahre.',
-    'Ich möchte eine Buchung erfassen.',
-    'Ich möchte eine Rechnung als bezahlt eintragen.'
-];
-// Beispiel, das zuerst nach den Dateien fragt.
-const BEISPIEL_ZAHLUNGEN = 'Gleiche diese Bankzahlungen mit den offenen Rechnungen ab.';
 const OHNE_WORTE = (anzahl) => `Schau dir ${anzahl === 1 ? 'die Datei' : 'die Dateien'} an und bereite vor, was einzutragen ist.`;
 
 // Das Gespräch genau so, wie der Server es erwartet. Es wird nur verlängert, nie verändert: Sonst weist
@@ -207,10 +197,7 @@ async function speichereEintraege(liste) {
 }
 
 function stelleKnoepfe() {
-    $('vorsicht').hidden = $('unten').hidden;
-    const leer = gespraech.length === 0 && !laufend;
-    $('start').hidden = !leer || $('unten').hidden;
-    $('neu').hidden = leer;
+    $('neu').hidden = gespraech.length === 0 && !laufend;
     $('neu').disabled = !!laufend || speichert;
     $('senden').disabled = speichert || !!anhang?.liest();
     $('senden').textContent = laufend ? 'Stopp' : 'Senden';
@@ -373,11 +360,6 @@ function start() {
     });
     registriereSeite({ inArbeit: () => !!laufend || speichert || !!diktat || anhang.liest() || anhang.anzahl() > 0, sichern: () => null });
     lade(ARCHIV);
-    const beispiel = (text, onclick) => Object.assign(document.createElement('button'), { type: 'button', className: 'ki-beispiel', textContent: text, onclick });
-    $('beispiele').append(
-        beispiel('📎 Bankzahlungen mit den offenen Rechnungen abgleichen', () => { $('frage').value ||= BEISPIEL_ZAHLUNGEN; anhang.oeffne(); }),
-        ...BEISPIELE.map(text => beispiel(text, () => { if (!laufend && !speichert && !anhang.liest()) stelleFrage(text); }))
-    );
     $('frageForm').addEventListener('submit', (e) => {
         e.preventDefault();
         if (laufend) { laufend.abort(); return; }
